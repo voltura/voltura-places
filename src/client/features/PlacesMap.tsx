@@ -31,6 +31,7 @@ type Props = {
   onExpand?: () => void;
   onBrowse?: () => void;
   onDropPin?: (view: MapPinView, trigger: HTMLButtonElement) => void;
+  onMapActionRow?: (row: HTMLDivElement | null) => void;
   emptyPosition?: { latitude: number; longitude: number } | null;
   fullscreen?: boolean;
   onFullscreenChange?: (value: boolean) => void;
@@ -151,6 +152,7 @@ export default function PlacesMap({
   onFullscreenChange,
   onBrowse,
   onDropPin,
+  onMapActionRow,
   emptyPosition,
   onExpand,
   focusId = null,
@@ -587,27 +589,29 @@ export default function PlacesMap({
             </div>
           )}
           {!preview && onDropPin && (
-            <button
-              type="button"
-              className="button outline map-drop-pin"
-              onClick={(event) => {
-                const map = mapRef.current;
-                if (map) {
-                  const center = map.getCenter().wrap();
-                  onDropPin(
-                    {
-                      latitude: Math.max(-85.05112878, Math.min(85.05112878, center.lat)),
-                      longitude: center.lng,
-                      zoom: map.getZoom(),
-                    },
-                    event.currentTarget,
-                  );
-                }
-              }}
-            >
-              <MapPinPlus size={20} aria-hidden="true" />
-              {t("dropPin")}
-            </button>
+            <div className="map-action-row" ref={onMapActionRow}>
+              <button
+                type="button"
+                className="button outline map-drop-pin"
+                onClick={(event) => {
+                  const map = mapRef.current;
+                  if (map) {
+                    const center = map.getCenter().wrap();
+                    onDropPin(
+                      {
+                        latitude: Math.max(-85.05112878, Math.min(85.05112878, center.lat)),
+                        longitude: center.lng,
+                        zoom: map.getZoom(),
+                      },
+                      event.currentTarget,
+                    );
+                  }
+                }}
+              >
+                <MapPinPlus size={20} aria-hidden="true" />
+                {t("dropPin")}
+              </button>
+            </div>
           )}
         </div>
       </MapSurface>

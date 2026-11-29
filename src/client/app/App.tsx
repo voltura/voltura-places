@@ -29,6 +29,7 @@ import { useCurrentPosition } from "./useCurrentPosition";
 import { SyncStatusIcon, syncStatusWarning } from "../features/SyncStatus";
 import { categoryAppearance } from "../features/CategoryAppearance";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   LocateFixed,
   Users,
@@ -447,6 +448,7 @@ export function App() {
 
   useEffect(() => setSaveOptionsOpen(false), [scope, locating, canWrite, reconciling]);
   const mapFullscreen = fullscreenScope === scope && libraryView === "map";
+  const [mapActionRow, setMapActionRow] = useState<HTMLDivElement | null>(null);
   const controls = useAutoHideSaveBar(
     prefs.autoHideControls,
     !!(
@@ -477,26 +479,33 @@ export function App() {
   );
   useEffect(() => {
     const dock = saveDock.current!;
-    const reveal = document.querySelector<HTMLElement>(".show-controls");
+    const floatingRow = document.querySelector<HTMLElement>(".show-controls")?.parentElement;
     const header = document.querySelector<HTMLElement>(".app-header")!;
     const headerContent = header.querySelector<HTMLElement>(".header-inner")!;
 
     const measure = () => {
       // The fixed viewport can include a themed scrollbar gutter that the page excludes.
       dock.style.width = `${header.getBoundingClientRect().width}px`;
-      if (reveal) {
-        const edge =
-          headerContent.getBoundingClientRect().right -
-          parseFloat(getComputedStyle(headerContent).paddingRight);
-        reveal.style.setProperty("--show-controls-edge", `${edge}px`);
+      if (floatingRow) {
+        const bounds = headerContent.getBoundingClientRect();
+        const padding = getComputedStyle(headerContent);
+        floatingRow.style.setProperty(
+          "--controls-left",
+          `${bounds.left + parseFloat(padding.paddingLeft)}px`,
+        );
+        floatingRow.style.setProperty(
+          "--controls-right-edge",
+          `${bounds.right - parseFloat(padding.paddingRight)}px`,
+        );
       }
-      const clearance = reveal
-        ? reveal.getBoundingClientRect().height + parseFloat(getComputedStyle(reveal).bottom)
+      const clearance = floatingRow
+        ? floatingRow.getBoundingClientRect().height +
+          parseFloat(getComputedStyle(floatingRow).bottom)
         : dock.getBoundingClientRect().height;
       document.documentElement.style.setProperty("--save-dock-height", `${clearance}px`);
       document.documentElement.style.setProperty(
         "--floating-controls-clearance",
-        `${reveal ? clearance + 8 : 0}px`,
+        `${floatingRow ? clearance + 8 : 0}px`,
       );
       // Changing bottom clearance can clamp the document scroll at its end.
       // That layout adjustment is not an upward browsing gesture.
@@ -506,8 +515,8 @@ export function App() {
     const observer = new ResizeObserver(measure);
     observer.observe(dock);
     observer.observe(header);
-    if (reveal) {
-      observer.observe(reveal);
+    if (floatingRow) {
+      observer.observe(floatingRow);
       window.addEventListener("resize", measure);
     }
     measure();
@@ -518,7 +527,7 @@ export function App() {
       document.documentElement.style.removeProperty("--save-dock-height");
       document.documentElement.style.removeProperty("--floating-controls-clearance");
     };
-  }, [controls.hidden]);
+  }, [controls.hidden, mapActionRow]);
 
   function editMapPoint(operation: Operation, { latitude, longitude }: MapSearchPoint, name = "") {
     if (!operation.isCurrent() || !workspace || reconciling || !workspaceController.canWriteNow()) {
@@ -604,26 +613,33 @@ export function App() {
     />
   );
 
+  const showSaveBar = controls.hidden && (
+    <button
+      className="button outline show-controls"
+      onClick={(event) => {
+        controls.reveal();
+        if (event.detail === 0) {
+          requestAnimationFrame(() =>
+            saveDock.current
+              ?.querySelector<HTMLButtonElement>(".save-here")
+              ?.focus({ preventScroll: true }),
+          );
+        }
+      }}
+    >
+      <PanelBottomOpen size={20} aria-hidden="true" />
+      {t("showControls")}
+    </button>
+  );
+
   return (
     <MapBackgroundContext value={prefs.mapBackground}>
-      {controls.hidden && (
-        <button
-          className="button outline show-controls"
-          onClick={(event) => {
-            controls.reveal();
-            if (event.detail === 0) {
-              requestAnimationFrame(() =>
-                saveDock.current
-                  ?.querySelector<HTMLButtonElement>(".save-here")
-                  ?.focus({ preventScroll: true }),
-              );
-            }
-          }}
-        >
-          <PanelBottomOpen size={20} aria-hidden="true" />
-          {t("showControls")}
-        </button>
-      )}
+      {showSaveBar &&
+        (mapActionRow ? (
+          createPortal(showSaveBar, mapActionRow)
+        ) : (
+          <div className="floating-control-row">{showSaveBar}</div>
+        ))}
       <header className="app-header">
         <div className="header-inner">
           <Brand />
@@ -754,6 +770,7 @@ export function App() {
       />
       <LibraryView
         compactHeader={!!account.account}
+        onMapActionRow={setMapActionRow}
         emptyPosition={currentPosition?.coords}
         onDropPin={
           workspace && canWrite && !reconciling

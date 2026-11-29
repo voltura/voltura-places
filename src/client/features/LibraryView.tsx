@@ -29,7 +29,10 @@ import { dateAppearsInPlaceName } from "../foundation/place-labels";
 
 import { DeferredPlacesMap as PlacesMap } from "./DeferredPlacesMap";
 
-type Props = Pick<ComponentProps<typeof PlacesMap>, "onDropPin" | "emptyPosition"> & {
+type Props = Pick<
+  ComponentProps<typeof PlacesMap>,
+  "onDropPin" | "emptyPosition" | "onMapActionRow"
+> & {
   view: "list" | "map";
   setView: (view: "list" | "map") => void;
   showDetails: boolean;
@@ -90,6 +93,7 @@ export function LibraryView({
   headerActions,
   emptyActions,
   onDropPin,
+  onMapActionRow,
   emptyPosition,
   onMapSearch,
   t,
@@ -396,6 +400,7 @@ export function LibraryView({
             <PlacesMap
               onBrowse={onBrowse}
               onDropPin={onDropPin}
+              onMapActionRow={onMapActionRow}
               emptyPosition={emptyPosition}
               fullscreen={fullscreen}
               onFullscreenChange={onFullscreenChange}

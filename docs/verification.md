@@ -1,3 +1,7 @@
+# Map control alignment, 29 November 2026
+
+A physical iPhone screenshot showed Sätt ut nål lower than Visa sparfältet. Swedish Chromium and WebKit phone tests now check that both buttons share their top and bottom edges and remain tappable after the page scrolls. They also check focus after cancelling the picker and placement in fullscreen. All 32 focused map, save-bar and Drop pin browser scenarios passed. Verification of the corrected layout on a physical iPhone is pending.
+
 # Drop pin, 29 November 2026
 
 Mobile Chromium verified the stored coordinates after tapping the picker and reloading, first use of the picker offline, and keyboard cancellation in a filtered fullscreen map. The empty map used a recent permitted location when available and showed Sweden with no GPS request otherwise. Signed-in tests covered private and group saves, loss of membership during picking, and browsing the retained read-only group. Swedish WebKit iPhone emulation verified saving a pin and seeing the confirmation over the fullscreen map. Physical iPhone behavior remains unverified.
