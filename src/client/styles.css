@@ -4307,6 +4307,10 @@ select option .category-icon {
 .show-controls {
   margin-left: auto;
 }
+.map-action-row:has(.show-controls) > .button {
+  padding-inline: 12px;
+  gap: 8px;
+}
 @media (prefers-reduced-motion: reduce) {
   .auto-hide-dock,
   .auto-hide-dock.controls-hidden {

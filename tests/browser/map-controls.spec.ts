@@ -44,7 +44,7 @@ for (const engine of [chromium, webkit]) {
       ]);
       for (const control of [beforePin, beforeReveal]) {
         expect(control.width).toBeGreaterThanOrEqual(48);
-        expect(control.height).toBeGreaterThanOrEqual(48);
+        expect(control.height).toBeCloseTo(48, 0);
         expect(control.radius).toBeGreaterThanOrEqual(control.height / 2);
         expect(control.tappable).toBe(true);
       }

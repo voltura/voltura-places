@@ -1,6 +1,6 @@
 # Map control alignment, 29 November 2026
 
-A physical iPhone screenshot showed Sätt ut nål lower than Visa sparfältet. Swedish Chromium and WebKit phone tests now check that both buttons share their top and bottom edges and remain tappable after the page scrolls. They also check focus after cancelling the picker and placement in fullscreen. All 32 focused map, save-bar and Drop pin browser scenarios passed. Verification of the corrected layout on a physical iPhone is pending.
+A physical iPhone screenshot showed Sätt ut nål lower than Visa sparfältet. In the shared preview, Swedish iPhone emulation showed single-line labels in two 48px-high buttons at widths of 375px and 390px. At 320px with text enlarged to 175%, the buttons wrapped to equal heights. Swedish Chromium and WebKit phone tests cover alignment after scrolling, tapping the actions, focus after cancelling the picker and placement in fullscreen. Verification of the corrected layout on a physical iPhone is pending.
 
 # Drop pin, 29 November 2026
 
