@@ -67,6 +67,8 @@ import { flushDrafts, getDraft, saveVisit } from "../foundation/library";
 import { hasUnfinishedEdits } from "../foundation/editor-draft";
 import { mapURL, type PlaceRecord } from "../../shared/model";
 import { MapSearch } from "../features/MapSearch";
+import { DropPin } from "../features/DropPin";
+import type { MapPinView, MapSearchPoint } from "../features/MapSearchMap";
 import type { Operation } from "./operations";
 
 export function App() {
@@ -119,6 +121,11 @@ export function App() {
     operation: Operation;
     trigger: HTMLButtonElement;
   } | null>(null);
+  const [dropPin, setDropPin] = useState<{
+    view: MapPinView;
+    operation: Operation;
+    trigger: HTMLButtonElement;
+  } | null>(null);
   const workspaceController = useWorkspace(
     session,
     (reason) => {
@@ -126,6 +133,7 @@ export function App() {
       following.close();
       editing.reset();
       setMapSearch(null);
+      setDropPin(null);
       sharing.reset();
       backups.reset(reason);
       setNotice(null);
@@ -266,11 +274,6 @@ export function App() {
       setFilter("all");
     }
   }, [workspace, categories, filter, setFilter]);
-  useEffect(() => {
-    if (!filtered.length) {
-      setFullscreenScope(null);
-    }
-  }, [filtered.length]);
   const following = useRouteFollowing(scope, places);
   const followingActive = !!following.record;
   const editing = usePlaceEditing({
@@ -443,7 +446,7 @@ export function App() {
   );
 
   useEffect(() => setSaveOptionsOpen(false), [scope, locating, canWrite, reconciling]);
-  const mapFullscreen = fullscreenScope === scope && libraryView === "map" && filtered.length > 0;
+  const mapFullscreen = fullscreenScope === scope && libraryView === "map";
   const controls = useAutoHideSaveBar(
     prefs.autoHideControls,
     !!(
@@ -467,6 +470,7 @@ export function App() {
       (accountChoice && !account.account) ||
       mapFullscreen ||
       mapSearch ||
+      dropPin ||
       (current && mobile)
     ),
     `${scope}:${libraryView}:${mapFullscreen}`,
@@ -515,6 +519,26 @@ export function App() {
       document.documentElement.style.removeProperty("--floating-controls-clearance");
     };
   }, [controls.hidden]);
+
+  function editMapPoint(operation: Operation, { latitude, longitude }: MapSearchPoint, name = "") {
+    if (!operation.isCurrent() || !workspace || reconciling || !workspaceController.canWriteNow()) {
+      return false;
+    }
+    const now = new Date().toISOString();
+    setEditor({
+      initialPlace: {
+        name,
+        latitude,
+        longitude,
+        categoryId: "other",
+        accuracy: null,
+        capturedAt: now,
+        updatedAt: now,
+      },
+    });
+
+    return true;
+  }
 
   const renderDetails = (record: PlaceRecord) => (
     <PlaceDetails
@@ -730,6 +754,17 @@ export function App() {
       />
       <LibraryView
         compactHeader={!!account.account}
+        emptyPosition={currentPosition?.coords}
+        onDropPin={
+          workspace && canWrite && !reconciling
+            ? (view, trigger) => {
+                const operation = workspaceController.beginWrite();
+                if (renderedOperation.isCurrent() && operation.isCurrent()) {
+                  setDropPin({ view, trigger, operation });
+                }
+              }
+            : undefined
+        }
         onMapSearch={(query, trigger) => {
           if (renderedOperation.isCurrent()) {
             setMapSearch({ query, trigger, operation: operations.capture() });
@@ -762,7 +797,7 @@ export function App() {
         }}
         mapFocus={mapFocus}
         onClearMapFocus={() => setMapFocus(null)}
-        workspace={scope}
+        workspace={workspace?.key ?? null}
         canWrite={canWrite}
         title={selectedFamily ? (selectedGroup?.name ?? t("familyLibrary")) : undefined}
         {...{
@@ -1095,32 +1130,32 @@ export function App() {
           prefs={prefs}
           t={t}
           canAdd={canWrite && !!workspace && !reconciling}
-          onAdd={({ name, latitude, longitude }) => {
-            if (
-              mapSearch.operation.isCurrent() &&
-              workspace &&
-              !reconciling &&
-              workspaceController.canWriteNow()
-            ) {
-              const now = new Date().toISOString();
-              setEditor({
-                initialPlace: {
-                  name,
-                  latitude,
-                  longitude,
-                  categoryId: "other",
-                  accuracy: null,
-                  capturedAt: now,
-                  updatedAt: now,
-                },
-              });
-            }
-          }}
+          onAdd={(point) => editMapPoint(mapSearch.operation, point, point.name)}
           onClose={() => {
             setMapSearch(null);
             requestAnimationFrame(() => {
               if (mapSearch.operation.isCurrent() && mapSearch.trigger.isConnected) {
                 mapSearch.trigger.focus({ preventScroll: true });
+              }
+            });
+          }}
+        />
+      )}
+      {dropPin?.operation.isCurrent() && (
+        <DropPin
+          view={dropPin.view}
+          t={t}
+          busy={reconciling}
+          onUse={(point) => {
+            if (editMapPoint(dropPin.operation, point)) {
+              setDropPin(null);
+            }
+          }}
+          onClose={() => {
+            setDropPin(null);
+            requestAnimationFrame(() => {
+              if (dropPin.operation.isCurrent() && dropPin.trigger.isConnected) {
+                dropPin.trigger.focus({ preventScroll: true });
               }
             });
           }}

@@ -512,10 +512,11 @@ test("map switches between private, active and retained read-only groups without
   await expect(page.getByRole("button", { name: "Save position", exact: true })).toBeDisabled();
   state.account = null;
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect(page.locator(".places-map")).toHaveCount(0);
   await expect(
     page.getByRole("heading", { name: "No places saved yet", exact: true }),
   ).toBeVisible();
+  await expect(page.locator(".places-map-pin")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Drop pin", exact: true })).toBeVisible();
 });
 
 for (const provider of ["Google Maps", "Apple Maps"]) {

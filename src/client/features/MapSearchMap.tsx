@@ -10,20 +10,23 @@ import { NaturkartanLegend } from "./NaturkartanLegend";
 import type { Preferences } from "../foundation/preferences";
 
 export type MapSearchPoint = Pick<MapSearchResult, "latitude" | "longitude">;
+export type MapPinView = MapSearchPoint & { zoom: number };
 
 export default function MapSearchMap({
   results,
   selected,
   onSelect,
   onPick,
+  view,
   t,
 }: {
   results: MapSearchResult[];
   selected: string | null;
-  onSelect?: (id: string) => void;
-  onPick?: (point: MapSearchPoint | null) => void;
   t: (key: Message) => string;
-}) {
+} & (
+  | { onSelect: (id: string) => void; onPick?: never; view?: never }
+  | { onPick: (point: MapSearchPoint | null) => void; view: MapPinView; onSelect?: never }
+)) {
   const surface = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const markers = useRef(new Map<string, L.Marker>());
@@ -35,14 +38,14 @@ export default function MapSearchMap({
   useEffect(() => {
     const instance = L.map(surface.current!, {
       scrollWheelZoom: !!onPick,
+      maxZoom: 19,
       zoomAnimation: false,
       fadeAnimation: false,
     });
     map.current = instance;
     instance.attributionControl.setPrefix(false);
     if (onPick) {
-      const { latitude, longitude } = results[0];
-      instance.setView([latitude, longitude], 17);
+      instance.setView([view.latitude, view.longitude], view.zoom);
 
       const updatePoint = () => {
         const { lat, lng } = instance.getCenter().wrap();
@@ -101,7 +104,7 @@ export default function MapSearchMap({
       installed.clear();
       map.current = null;
     };
-  }, [results, onSelect, onPick]);
+  }, [results, onSelect, onPick, view]);
 
   useEffect(() => {
     for (const [direction, label] of [
@@ -112,11 +115,11 @@ export default function MapSearchMap({
       control?.setAttribute("title", label);
       control?.setAttribute("aria-label", label);
     }
-  }, [t, results, onSelect, onPick]);
+  }, [t, results, onSelect, onPick, view]);
 
   useEffect(
     () => mapBackgroundLayers(map.current!, background, setOffline, setFailed, setSource),
-    [background, results, onSelect, onPick],
+    [background, results, onSelect, onPick, view],
   );
 
   useEffect(() => {
@@ -142,7 +145,11 @@ export default function MapSearchMap({
         </p>
       )}
       <div className="map-search-canvas">
-        <div ref={surface} className="places-map" aria-label={t("mapInstructions")} />
+        <div
+          ref={surface}
+          className="places-map"
+          aria-label={t(onPick && !results.length ? "dropPinHint" : "mapInstructions")}
+        />
         {onPick && <Crosshair className="map-search-crosshair" size={38} aria-hidden="true" />}
       </div>
       {source === "naturkartan" && (

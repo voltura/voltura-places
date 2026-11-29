@@ -1,3 +1,9 @@
+# Drop pin, 29 November 2026
+
+Mobile Chromium verified the stored coordinates after tapping the picker and reloading, first use of the picker offline, and keyboard cancellation in a filtered fullscreen map. The empty map used a recent permitted location when available and showed Sweden with no GPS request otherwise. Signed-in tests covered private and group saves, loss of membership during picking, and browsing the retained read-only group. Swedish WebKit iPhone emulation verified saving a pin and seeing the confirmation over the fullscreen map. Physical iPhone behavior remains unverified.
+
+The 35 focused browser scenarios, 404 unit tests, 219 authorization and data-integrity checks, 70 route API and migration checks, project checks and production build passed. The owner chose to keep the lower-left Drop pin button after reviewing its placement in the shared preview.
+
 # Map search, 7 November 2026
 
 - First iPhone location approval could appear to fail until Save position was tapped again. The app now waits for the native acquisition while the permission prompt is open and retries one initial native denial even if the browser's permission status stays stale. A second native denial still ends the request. The regression simulates the permission timing with GPS review on and off.

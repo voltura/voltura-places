@@ -1,5 +1,13 @@
 import { CategoryIcon } from "./CategoryAppearance";
-import { Suspense, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  Suspense,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
 import {
   Route,
   Plus,
@@ -21,7 +29,7 @@ import { dateAppearsInPlaceName } from "../foundation/place-labels";
 
 import { DeferredPlacesMap as PlacesMap } from "./DeferredPlacesMap";
 
-type Props = {
+type Props = Pick<ComponentProps<typeof PlacesMap>, "onDropPin" | "emptyPosition"> & {
   view: "list" | "map";
   setView: (view: "list" | "map") => void;
   showDetails: boolean;
@@ -30,7 +38,7 @@ type Props = {
   onBrowse?: () => void;
   mapFocus: { workspace: string; id: string; request: number } | null;
   onClearMapFocus: () => void;
-  workspace: string;
+  workspace: string | null;
   canWrite: boolean;
   title?: string;
   compactHeader?: boolean;
@@ -81,6 +89,8 @@ export function LibraryView({
   compactHeader,
   headerActions,
   emptyActions,
+  onDropPin,
+  emptyPosition,
   onMapSearch,
   t,
   places,
@@ -368,13 +378,7 @@ export function LibraryView({
             </div>
           )}
         </>
-        {!places.length && !hasFilters ? (
-          <div className="empty-state">
-            <h1>{t("emptyTitle")}</h1>
-            <p>{t("emptyBody")}</p>
-            {emptyActions}
-          </div>
-        ) : !filtered.length ? (
+        {!filtered.length && hasFilters && (
           <div className="no-results">
             <Search size={30} />
             <h2>{t("noResults")}</h2>
@@ -386,10 +390,13 @@ export function LibraryView({
               {mapSearchButton}
             </div>
           </div>
-        ) : view === "map" ? (
+        )}
+        {view === "map" && workspace && (
           <Suspense fallback={<p role="status">{t("working")}</p>}>
             <PlacesMap
               onBrowse={onBrowse}
+              onDropPin={onDropPin}
+              emptyPosition={emptyPosition}
               fullscreen={fullscreen}
               onFullscreenChange={onFullscreenChange}
               focusId={mapFocus?.workspace === workspace ? mapFocus.id : null}
@@ -404,7 +411,15 @@ export function LibraryView({
               t={t}
             />
           </Suspense>
-        ) : (
+        )}
+        {!places.length && !hasFilters && (
+          <div className="empty-state">
+            <h1>{t("emptyTitle")}</h1>
+            <p>{t("emptyBody")}</p>
+            {emptyActions}
+          </div>
+        )}
+        {view === "list" && filtered.length > 0 && (
           <div className="place-list">
             {cards.map(({ place: p, category, color, label, visit, date }) => (
               <article key={p.id} className={`place-card ${selected === p.id ? "selected" : ""}`}>

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Crosshair, LocateFixed, Plus, RotateCw, Search } from "lucide-react";
 import { mapSearchQuery, mapSearchResults, type MapSearchResult } from "../../shared/map-search";
 import { distanceMetres } from "../foundation/distance";
@@ -7,9 +7,8 @@ import type { Message } from "../foundation/i18n";
 import { validPosition } from "../foundation/location-review";
 import type { Preferences } from "../foundation/preferences";
 import { Sheet } from "../ui/Sheet";
-import type { MapSearchPoint } from "./MapSearchMap";
+import { DropPin, SearchMap } from "./DropPin";
 
-const SearchMap = lazy(() => import("./MapSearchMap").catch(() => ({ default: UnavailableMap })));
 type SearchState =
   | {
       status:
@@ -21,10 +20,6 @@ type SearchState =
         | "mapSearchInvalid";
     }
   | { status: "results"; results: MapSearchResult[] };
-
-function UnavailableMap({ t }: { t: (key: Message) => string }) {
-  return <p role="status">{t("mapModuleUnavailable")}</p>;
-}
 
 export function MapSearch({
   initialQuery,
@@ -53,14 +48,21 @@ export function MapSearch({
   const [state, setState] = useState<SearchState>({ status: "mapSearchLoading" });
   const [selected, select] = useState<string | null>(null);
   const [adjusting, setAdjusting] = useState(false);
-  const [point, setPoint] = useState<MapSearchPoint | null>(null);
   const [locationStatus, setLocationStatus] = useState<Message | null>(null);
   const search = useRef<AbortController | null>(null);
   const locate = useRef<AbortController | null>(null);
   const lastQuery = useRef(initialQuery);
   const results = state.status === "results" ? state.results : null;
   const activeResult = results?.find(({ id }) => selected === id);
-  const pickerResults = useMemo(() => (activeResult ? [activeResult] : []), [activeResult]);
+  const pickerView = useMemo(
+    () =>
+      activeResult && {
+        latitude: activeResult.latitude,
+        longitude: activeResult.longitude,
+        zoom: 17,
+      },
+    [activeResult],
+  );
   const ordered = useMemo(() => {
     const rows =
       results?.map((result) => ({
@@ -209,13 +211,7 @@ export function MapSearch({
           activeResult &&
           canAdd && (
             <div className="map-search-actions">
-              <button
-                className="button outline"
-                onClick={() => {
-                  setPoint(null);
-                  setAdjusting(true);
-                }}
-              >
+              <button className="button outline" onClick={() => setAdjusting(true)}>
                 <Crosshair size={20} aria-hidden="true" />
                 {t("mapSearchAdjust")}
               </button>
@@ -306,36 +302,19 @@ export function MapSearch({
           <p className="muted small">{t("mapSearchAttribution")}</p>
         </div>
       </Sheet>
-      {adjusting && canAdd && activeResult && (
-        <Sheet
-          title={t("mapSearchAdjust")}
-          subtitle={activeResult.name}
-          closeLabel={t("cancel")}
+      {adjusting && canAdd && activeResult && pickerView && (
+        <DropPin
+          view={pickerView}
+          result={activeResult}
+          t={t}
           onClose={() => setAdjusting(false)}
-          className="map-search-view map-search-picker"
-          footer={
-            <button
-              className="button primary"
-              disabled={!point}
-              onClick={() => {
-                if (point && isCurrent()) {
-                  setAdjusting(false);
-                  onAdd({ ...activeResult, ...point });
-                }
-              }}
-            >
-              <Crosshair size={20} aria-hidden="true" />
-              {t("mapSearchUsePoint")}
-            </button>
-          }
-        >
-          <div className="map-search-content stack">
-            <p>{t("mapSearchAdjustHint")}</p>
-            <Suspense fallback={<p role="status">{t("working")}</p>}>
-              <SearchMap results={pickerResults} selected={null} onPick={setPoint} t={t} />
-            </Suspense>
-          </div>
-        </Sheet>
+          onUse={(point) => {
+            if (isCurrent()) {
+              setAdjusting(false);
+              onAdd({ ...activeResult, ...point });
+            }
+          }}
+        />
       )}
     </>
   );

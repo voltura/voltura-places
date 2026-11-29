@@ -1,5 +1,7 @@
 # UI contract
 
+On the library map, Drop pin / Sätt ut nål opens a crosshair at the current center and zoom. Tap a spot or pan the map, then choose Use this spot / Använd den här platsen to name it in the place editor. Save commits it to the selected library with unknown GPS accuracy and no initial visit status. Cancel returns focus to Drop pin and preserves the browsing view. Writable libraries offer the action in regular and fullscreen maps, including empty and filtered views. An empty map starts near a recent location already available to Places or shows Sweden. Opening the picker does not request location permission. The coordinates can be saved offline while the map background is unavailable.
+
 The sharing feature is named Groups in English and Grupper in Swedish. Membership and management use group, member and owner; saved content uses group places. Ownership actions use Transfer ownership / Överlåt ägarskap. Family is an audience or a user-chosen name, not a feature name. Internal identifiers and persisted contracts retain their existing names.
 
 Group joining and creation use separate rounded panels with a subtle themed background and border. Each panel contains its own heading, input and action, including inside Join or create another group.

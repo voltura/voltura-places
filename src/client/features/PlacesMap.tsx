@@ -14,7 +14,7 @@ import {
 } from "react";
 import L from "leaflet";
 import { longitudeArcStart, wrapLongitude } from "../foundation/map-coordinates";
-import { Maximize, Minimize } from "lucide-react";
+import { MapPinPlus, Maximize, Minimize } from "lucide-react";
 import "leaflet.markercluster";
 import "leaflet/dist/leaflet.css";
 import "leaflet.markercluster/dist/MarkerCluster.css";
@@ -22,6 +22,7 @@ import type { PlaceRecord } from "../../shared/model";
 import type { Message } from "../foundation/i18n";
 import { Sheet } from "../ui/Sheet";
 import { NaturkartanLegend } from "./NaturkartanLegend";
+import type { MapPinView } from "./MapSearchMap";
 
 type Props = {
   recording?: boolean;
@@ -29,6 +30,8 @@ type Props = {
   geometry?: Record<string, RouteGeometry>;
   onExpand?: () => void;
   onBrowse?: () => void;
+  onDropPin?: (view: MapPinView, trigger: HTMLButtonElement) => void;
+  emptyPosition?: { latitude: number; longitude: number } | null;
   fullscreen?: boolean;
   onFullscreenChange?: (value: boolean) => void;
   preview?: boolean;
@@ -147,6 +150,8 @@ export default function PlacesMap({
   fullscreen = false,
   onFullscreenChange,
   onBrowse,
+  onDropPin,
+  emptyPosition,
   onExpand,
   focusId = null,
   focusRequest = 0,
@@ -183,6 +188,8 @@ export default function PlacesMap({
     }
     const size = map.getSize();
     if (!bounds.isValid()) {
+      setAllVisible(true);
+
       return;
     }
     const topLeft = map.latLngToContainerPoint(bounds.getNorthWest());
@@ -216,6 +223,19 @@ export default function PlacesMap({
       keyboard: !preview,
     }).setView([0, 0], 2);
     mapRef.current = map;
+    if (!preview && !places.length) {
+      if (emptyPosition) {
+        map.setView([emptyPosition.latitude, emptyPosition.longitude], 15);
+      } else {
+        map.fitBounds(
+          [
+            [55.3, 10.9],
+            [69.1, 24.2],
+          ],
+          { padding: [16, 16], animate: false },
+        );
+      }
+    }
 
     // Drag is always user initiated; zoom/pan from fitBounds and resize must not hide UI.
     const userBrowse = () => browsing();
@@ -565,6 +585,29 @@ export default function PlacesMap({
                 </button>
               )}
             </div>
+          )}
+          {!preview && onDropPin && (
+            <button
+              type="button"
+              className="button outline map-drop-pin"
+              onClick={(event) => {
+                const map = mapRef.current;
+                if (map) {
+                  const center = map.getCenter().wrap();
+                  onDropPin(
+                    {
+                      latitude: Math.max(-85.05112878, Math.min(85.05112878, center.lat)),
+                      longitude: center.lng,
+                      zoom: map.getZoom(),
+                    },
+                    event.currentTarget,
+                  );
+                }
+              }}
+            >
+              <MapPinPlus size={20} aria-hidden="true" />
+              {t("dropPin")}
+            </button>
           )}
         </div>
       </MapSurface>

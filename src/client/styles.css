@@ -3995,7 +3995,14 @@ select option .category-icon {
   border: 1px solid #788371;
   border-radius: 4px;
 }
-.map-show-all {
+.map-drop-pin {
+  position: absolute;
+  bottom: calc(32px + env(safe-area-inset-bottom));
+  left: max(10px, env(safe-area-inset-left));
+  z-index: 1;
+}
+.map-show-all,
+.map-drop-pin {
   min-height: 48px;
   width: auto;
   padding: 8px 12px;

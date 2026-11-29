@@ -247,6 +247,10 @@ export const en = {
   mapSearchQuery: "Search Swedish place names",
   mapSearchSubmit: "Search",
   mapSearchAdd: "Add place",
+  dropPin: "Drop pin",
+  dropPinHint: "Tap a spot or move the map under the crosshair.",
+  dropPinTransferPending: "Finish or skip the device transfer to use this spot.",
+  useThisSpot: "Use this spot",
   mapSearchAdjust: "Adjust on map",
   mapSearchAdjustHint:
     "Move the map or tap a spot to place the crosshair. Select the pin to return to the result.",
@@ -918,6 +922,11 @@ export const sv: Record<Message, string> = {
   mapSearchQuery: "Sök svenska ortnamn",
   mapSearchSubmit: "Sök",
   mapSearchAdd: "Lägg till plats",
+  dropPin: "Sätt ut nål",
+  dropPinHint: "Tryck på en plats eller flytta kartan under krysset.",
+  dropPinTransferPending:
+    "Slutför eller hoppa över överföringen från enheten för att använda platsen.",
+  useThisSpot: "Använd den här platsen",
   mapSearchAdjust: "Justera på kartan",
   mapSearchAdjustHint:
     "Flytta kartan eller tryck på en punkt för att placera korset. Välj nålen för att återgå till sökträffen.",
