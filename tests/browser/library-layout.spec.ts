@@ -230,7 +230,7 @@ test("library selector keeps long group destinations explicit and private places
     await expect(
       page.getByText("Save your current location to get started.", { exact: true }),
     ).toBeVisible();
-    await expect(selector.locator(".library-selector-count")).toHaveText("0");
+    await expect(selector.locator(".library-totals b:first-child")).toHaveText("0");
     const members = selector.locator(".library-selector-members");
     await expect(members).toContainText("1 member");
     await expect(page.locator(".library-members")).toHaveCount(0);
@@ -256,7 +256,7 @@ test("library selector keeps long group destinations explicit and private places
       expect(metrics.clamp).toBe("none");
       expect(metrics.clipped).toBe(false);
       const icons = await page
-        .locator(".library-selector-label > svg")
+        .locator(".library-selector-label > svg, .library-chevron svg")
         .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().width));
       expect(icons).toEqual([22, 20]);
       expect(await selector.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBe(
@@ -337,7 +337,7 @@ test("library selector keeps long group destinations explicit and private places
       .getByRole("dialog", { name: "Place details", exact: true })
       .getByRole("button", { name: "Close", exact: true })
       .click();
-    const count = selector.locator(".library-selector-count");
+    const count = selector.locator(".library-totals b:first-child");
     await expect(count).toHaveText("1");
     await expect(page.locator(".library-pane > h1")).toHaveClass("sr-only");
     const membersBounds = (await members.boundingBox())!;

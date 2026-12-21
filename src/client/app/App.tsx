@@ -12,6 +12,7 @@ import { PlaceEditingDialogs } from "./PlaceEditingDialogs";
 import { SharingDialogs } from "./SharingDialogs";
 import { usePlaceEditing } from "./usePlaceEditing";
 import { useSharing } from "./useSharing";
+import { useLibraryCounts } from "./useLibraryCounts";
 import { useSession } from "./useSession";
 import { useWorkspace } from "./useWorkspace";
 import { useSynchronization } from "./useSynchronization";
@@ -245,6 +246,23 @@ export function App() {
   const renderedOperation = operations.capture();
   const [saveOptionsOpen, setSaveOptionsOpen] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState<false | "selector" | "dock">(false);
+  const libraryCounts = useLibraryCounts(
+    accountId,
+    groupOptions,
+    workspace,
+    personalWorkspace,
+    online,
+    !!libraryOpen,
+    status === "synced",
+  );
+  const sharedItems =
+    !!accountId &&
+    !selectedFamily &&
+    familyCache.families.some((group) => {
+      const total = libraryCounts.get(familyKey(accountId, group.id));
+
+      return total && total.places + total.routes > 0;
+    });
   const changeLibraryOpen = useCallback(
     (open: boolean) => setLibraryOpen(open ? "selector" : false),
     [],
@@ -309,16 +327,25 @@ export function App() {
       });
     }
   }, [collections, extra, scope, workspace, personalWorkspace, setExtra]);
-  const matchingCount =
-    libraryView === "gallery"
-      ? filtered.reduce((count, r) => count + Number(!!r.value.photoId), 0)
-      : filtered.length;
   const filtering =
     !!search.trim() ||
     filter !== "all" ||
     visitFilter !== "all" ||
     hasLibraryFilters(extra) ||
     libraryView === "gallery";
+  const matching = useMemo(() => {
+    if (!filtering || !accountId) {
+      return;
+    }
+    const result = { places: 0, routes: 0 };
+    for (const record of filtered) {
+      if (libraryView !== "gallery" || record.value.photoId) {
+        result[record.kind === "route" ? "routes" : "places"]++;
+      }
+    }
+
+    return result;
+  }, [accountId, filtering, libraryView, filtered]);
   const following = useRouteFollowing(scope, places);
   const followingActive = !!following.record;
   const editing = usePlaceEditing({
@@ -514,6 +541,7 @@ export function App() {
       deletePlace ||
       deleteCategory ||
       copyGroupPicker ||
+      session.unlinkedChatGPT ||
       (accountChoice && !account.account) ||
       mapFullscreen ||
       mapSearch ||
@@ -736,18 +764,15 @@ export function App() {
       {account.account && (
         <div className={`library-switcher${places.length > 0 ? " library-switcher-with-add" : ""}`}>
           <LibrarySelector
+            key={account.account.id}
+            totals={libraryCounts}
+            t={t}
+            highlight={sharedItems && !settings && !reconciling}
             value={scope}
             privateValue={account.account.id}
             privateLabel={t("privateLibrary")}
             label={t("libraryChoice")}
-            count={filtering ? `${matchingCount} / ${places.length}` : `${places.length}`}
-            countLabel={
-              filtering
-                ? t("matchingPlacesCount")
-                    .replace("{matching}", `${matchingCount}`)
-                    .replace("{total}", `${places.length}`)
-                : t("placesCount").replace("{total}", `${places.length}`)
-            }
+            matching={matching}
             memberLabel={
               canWrite && selectedGroup
                 ? t(selectedGroup.members.length === 1 ? "groupMember" : "groupMembers").replace(
@@ -816,6 +841,7 @@ export function App() {
             setMapSearch({ query, trigger, operation: operations.capture() });
           }
         }}
+        sharedItems={sharedItems}
         emptyActions={<EmptyActions {...firstActions} />}
         {...{ extra, setExtra, wide, collections, rememberPosition, navigate, fallback }}
         setCompact={(compactRows) => setPrefs((previous) => ({ ...previous, compactRows }))}
@@ -1086,7 +1112,42 @@ export function App() {
       {notice && (
         <Toast {...notice} closeLabel={t("dismissMessage")} onClose={() => setNotice(null)} />
       )}
-      {accountChoice && !account.account && !settings && !shared && (
+      {session.unlinkedChatGPT && !account.account && (
+        <Sheet
+          title={t("chatGPTChoiceTitle")}
+          closeLabel={t("close")}
+          onClose={() => {
+            if (!session.creating) {
+              session.dismissChatGPT();
+            }
+          }}
+        >
+          <div className="stack">
+            <p>{t("chatGPTChoiceBody")}</p>
+            <button
+              type="button"
+              className="button primary"
+              disabled={session.creating}
+              onClick={() => {
+                session.dismissChatGPT();
+                completeAccountChoice();
+                setSettings("account");
+              }}
+            >
+              {t("chatGPTExisting")}
+            </button>
+            <button
+              type="button"
+              className="button outline"
+              disabled={session.creating}
+              onClick={() => void session.createWithChatGPT()}
+            >
+              {t(session.creating ? "working" : "chatGPTNew")}
+            </button>
+          </div>
+        </Sheet>
+      )}
+      {accountChoice && !session.unlinkedChatGPT && !account.account && !settings && !shared && (
         <FieldStart
           {...firstActions}
           save={saveHere}

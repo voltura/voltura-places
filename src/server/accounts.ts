@@ -394,8 +394,23 @@ export async function handleAccounts(request: Request, env: Environment) {
         body.provider === "chatgpt" ? null : await getAuth(),
         body.provider,
       );
+      // A returning ChatGPT user may already use Places through another method.
+      // Check only the verified provider subject. Never infer ownership from a label.
+      const existingOnly =
+        proof.provider === "chatgpt" && body.linking !== true && body.existingOnly === true;
       let accountId;
-      if (body.linking === true) {
+      if (existingOnly) {
+        const existing = await db
+          .prepare(
+            "SELECT account_id FROM places_identities WHERE provider = 'chatgpt' AND subject = ?",
+          )
+          .bind(proof.subject)
+          .first<{ account_id: string }>();
+        if (!existing) {
+          return json({ needsRegistration: true });
+        }
+        accountId = existing.account_id;
+      } else if (body.linking === true) {
         const raw = readCookie(request, env, "link");
         const hash = await digest(raw);
         const ticket =
@@ -493,16 +508,20 @@ export async function handleAccounts(request: Request, env: Environment) {
       const priorHash = await digest(readCookie(request, env, "session"));
       // For linking, redemption and final session rotation can be separated
       // by a concurrent sign-out. Check the original token at the actual INSERT.
+      const sessionHash = await digest(raw);
       const result = await db.batch<ProfileRow>([
         db
           .prepare(
-            "INSERT INTO places_sessions(token_hash,account_id,created_at,expires_at) SELECT ?,?,?,? WHERE ?=0 OR EXISTS(SELECT 1 FROM places_sessions WHERE token_hash=? AND account_id=? AND expires_at>unixepoch('subsec')*1000)",
+            "INSERT INTO places_sessions(token_hash,account_id,created_at,expires_at) SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM places_identities WHERE provider=? AND subject=? AND account_id=?) AND (?=0 OR EXISTS(SELECT 1 FROM places_sessions WHERE token_hash=? AND account_id=? AND expires_at>unixepoch('subsec')*1000))",
           )
           .bind(
-            await digest(raw),
+            sessionHash,
             accountId,
             now,
             now + lifetime,
+            proof.provider,
+            proof.subject,
+            accountId,
             body.linking === true ? 1 : 0,
             priorHash,
             accountId,
@@ -512,7 +531,11 @@ export async function handleAccounts(request: Request, env: Environment) {
             "UPDATE places_identities SET label=? WHERE provider=? AND subject=? AND account_id=? AND changes()=1",
           )
           .bind(proof.label, proof.provider, proof.subject, accountId),
-        db.prepare("DELETE FROM places_sessions WHERE token_hash=?").bind(priorHash),
+        db
+          .prepare(
+            "DELETE FROM places_sessions WHERE token_hash=? AND EXISTS (SELECT 1 FROM places_sessions WHERE token_hash=?)",
+          )
+          .bind(priorHash, sessionHash),
         db
           .prepare(
             "DELETE FROM places_sessions WHERE token_hash IN (SELECT token_hash FROM places_sessions WHERE expires_at <= ? LIMIT 100)",
@@ -526,6 +549,9 @@ export async function handleAccounts(request: Request, env: Environment) {
         accountDetailsQuery(db, accountId),
       ]);
       if (!result[0].meta.changes) {
+        if (existingOnly) {
+          return json({ needsRegistration: true });
+        }
         fail(401, "Linking expired. Sign in again and retry.");
       }
       const response = json({ account: accountFromRows(result[5].results) });

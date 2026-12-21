@@ -1,5 +1,15 @@
 import { z } from "zod";
 
+export const libraryCountSchema = z.object({
+  places: z.number().int().nonnegative(),
+  routes: z.number().int().nonnegative(),
+});
+export type LibraryCount = z.infer<typeof libraryCountSchema>;
+
+export const libraryCountsSchema = z.object({
+  libraries: z.array(libraryCountSchema.extend({ familyId: z.string().uuid().nullable() })).max(21),
+});
+
 export const familySchema = z.object({
   id: z.string().uuid(),
   name: z.string().min(1).max(80),

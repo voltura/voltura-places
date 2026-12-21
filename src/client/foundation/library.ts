@@ -77,6 +77,34 @@ const changed = (workspaces?: string[]) => {
   broadcast(channel, detail ?? "changed");
 };
 
+// Inspect a previously downloaded library without seeding or migrating it.
+export async function storedLibraryCounts(key: string) {
+  const stored = await (await database()).get("workspaces", key);
+
+  return stored && countLibraryItems(stored);
+}
+
+export function countLibraryItems(workspace: Workspace) {
+  let places = 0;
+  let routes = 0;
+  let pending = false;
+  for (const record of workspace.records) {
+    if (record.kind !== "place" && record.kind !== "route") {
+      continue;
+    }
+    pending ||= record.dirty;
+    if (!record.deleted) {
+      if (record.kind === "route") {
+        routes++;
+      } else {
+        places++;
+      }
+    }
+  }
+
+  return { places, routes, pending };
+}
+
 export async function readWorkspace(key: string) {
   const db = await database();
   let existing = await db.get("workspaces", key);

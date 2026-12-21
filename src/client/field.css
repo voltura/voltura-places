@@ -1019,8 +1019,130 @@ body::before,
   color: var(--muted);
 }
 
+/* Let the existing group control lead to shared places without moving the save target. */
+.library-selector-label .library-chevron {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+}
+.library-selector-label[data-highlight] .library-chevron {
+  color: var(--accent);
+}
+.library-selector-label[data-highlight] .library-chevron::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent);
+  animation: library-pulse 1.6s ease-out 4;
+}
+@keyframes library-pulse {
+  0%,
+  100% {
+    opacity: 0;
+    transform: scale(0.78);
+  }
+  20% {
+    opacity: 1;
+    transform: scale(1);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 38%, transparent);
+  }
+  90%,
+  100% {
+    opacity: 0;
+    transform: scale(1.09);
+    box-shadow: 0 0 0 7px transparent;
+  }
+}
+.library-selector {
+  container: active-library / inline-size;
+}
+.library-options:has(.library-choice) {
+  container: library-menu / inline-size;
+}
+.library-choice {
+  grid-template-columns: 22px minmax(0, 1fr) auto 20px;
+}
+.library-totals {
+  display: inline-flex;
+  align-items: center;
+  justify-self: end;
+  gap: 14px;
+  color: var(--muted);
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+.library-totals b {
+  display: inline-flex;
+  min-width: calc(22px + 2ch);
+  justify-content: space-between;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.library-totals svg {
+  color: var(--accent);
+}
+@container active-library (width < 24rem) {
+  .library-selector-label {
+    column-gap: 8px;
+    padding-inline: 10px;
+  }
+  .library-selector-label .library-totals {
+    gap: 9px;
+  }
+}
+@container active-library (width < 21rem) {
+  .library-selector-label .library-totals b {
+    min-width: calc(20px + 1ch);
+    gap: 3px;
+  }
+}
+@container active-library (width < 18rem) {
+  .library-selector-label {
+    grid-template-columns: 22px minmax(0, 1fr) 20px;
+    row-gap: 4px;
+  }
+  .library-selector-label .library-totals {
+    grid-area: 2 / 2 / auto / -1;
+    flex-wrap: wrap;
+    justify-content: end;
+    max-width: 100%;
+  }
+}
+@container library-menu (width < 24rem) {
+  .library-choice {
+    column-gap: 7px;
+    padding-inline: 9px;
+  }
+  .library-totals {
+    gap: 9px;
+  }
+  .library-totals b {
+    gap: 3px;
+  }
+}
+@container library-menu (width < 17rem) {
+  .library-choice {
+    grid-template-columns: 22px minmax(0, 1fr) 20px;
+    row-gap: 4px;
+  }
+  .library-totals {
+    grid-area: 2 / 2 / auto / -1;
+    max-width: 100%;
+    flex-wrap: wrap;
+    justify-content: end;
+  }
+}
+
 /* Native popovers stay above the current sheet, map or save menu. */
 .app-tooltip,
+.account-panel .account-validation,
 .leaflet-tooltip.map-search-tooltip {
   --hint-border: color-mix(in srgb, var(--accent) 53%, var(--surface));
   width: max-content;
@@ -1053,6 +1175,16 @@ body::before,
   overflow: visible;
   overflow-wrap: anywhere;
   pointer-events: auto;
+}
+.account-panel .account-validation {
+  position: relative;
+  max-width: 100%;
+  margin-top: -3px;
+  padding-inline-start: 16px;
+  border-inline-start: 3px solid var(--accent);
+}
+.account-panel input[aria-invalid="true"] {
+  border-color: var(--accent);
 }
 .app-tooltip {
   position: fixed;

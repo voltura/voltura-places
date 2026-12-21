@@ -271,6 +271,21 @@ test("Workers + D1: real auth handlers, signed email transport, cookies, code ex
     assert.notEqual((await sign("listener@example.com", mails[0].code)).status, 200, "single use");
     nativeId = "separate-native-same-email";
     const priorToken = cookies.get("__Host-places-session");
+
+    const probe = () => call("/api/account/connect", { provider: "chatgpt", existingOnly: true });
+
+    const accountsBefore = await db.prepare("SELECT count(*) n FROM places_accounts").first();
+    assert.deepEqual(await (await probe()).json(), { needsRegistration: true });
+    assert.deepEqual(
+      await db.prepare("SELECT count(*) n FROM places_accounts").first(),
+      accountsBefore,
+    );
+    assert.equal(cookies.get("__Host-places-session"), priorToken);
+    assert.deepEqual(
+      await (await probe()).json(),
+      { needsRegistration: true },
+      "No implicit identity link",
+    );
     const separate = await call("/api/account/connect", { provider: "chatgpt" });
     assert.equal(
       await db
@@ -323,6 +338,11 @@ test("Workers + D1: real auth handlers, signed email transport, cookies, code ex
       (await call("/api/account/connect", { provider: "chatgpt", linking: true })).status,
       401,
       "link ticket single use",
+    );
+    assert.equal(
+      (await (await probe()).json()).account.id,
+      account.id,
+      "A linked ChatGPT login opens the same library",
     );
     const google = await call("/api/auth/sign-in/social", { provider: "google" });
     assert.equal(google.status, 200);

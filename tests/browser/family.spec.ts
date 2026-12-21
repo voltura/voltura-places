@@ -295,7 +295,9 @@ test("two signed-in family members share photos and offline saves while private 
       .getByRole("button", { name: "Forest family", exact: true })
       .click();
     await expect(a.page.locator(".library-selector-name")).toHaveText("Forest family");
-    await expect(a.page.locator(".library-selector-count")).toHaveText("1");
+    await expect(
+      a.page.locator(".library-selector-label .library-totals b:first-child"),
+    ).toHaveText("1");
     await b.page.goto("/");
     await expect(b.page.getByRole("button", { name: "Account & sync", exact: true })).toBeVisible();
     await b.page.getByRole("button", { name: "Choose group", exact: true }).click();
@@ -328,7 +330,9 @@ test("two signed-in family members share photos and offline saves while private 
     await b.page.clock.fastForward(5000);
     await b.page.getByRole("button", { name: "Show group places", exact: true }).click();
     await expect(b.page.locator(".library-selector-name")).toHaveText("Forest family");
-    await expect(b.page.locator(".library-selector-count")).toHaveText("1");
+    await expect(
+      b.page.locator(".library-selector-label .library-totals b:first-child"),
+    ).toHaveText("1");
     await b.page
       .getByRole("button", { name: "Edit place: Private chanterelles", exact: true })
       .click();
@@ -366,7 +370,9 @@ test("two signed-in family members share photos and offline saves while private 
     await a.context.setOffline(true);
     await a.page.reload();
     await expect(a.page.locator(".library-selector-name")).toHaveText("Forest family");
-    await expect(a.page.locator(".library-selector-count")).toHaveText("1");
+    await expect(
+      a.page.locator(".library-selector-label .library-totals b:first-child"),
+    ).toHaveText("1");
     // Refresh the emulated provider after the lengthy sharing sequence. This
     // fixture checks offline durability rather than real GPS acquisition.
     await a.context.setGeolocation({ latitude: 0, longitude: 0, accuracy: 6 });
@@ -377,7 +383,9 @@ test("two signed-in family members share photos and offline saves while private 
     await a.page.getByRole("button", { name: /^(Save|Done)$/, exact: true }).click();
     await a.page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
     await expect(a.page.locator(".library-selector-name")).toHaveText("Forest family");
-    await expect(a.page.locator(".library-selector-count")).toHaveText("2");
+    await expect(
+      a.page.locator(".library-selector-label .library-totals b:first-child"),
+    ).toHaveText("2");
     await a.context.setOffline(false);
     await expect(a.page.getByRole("button", { name: "Account & sync", exact: true })).toContainText(
       "Synced",

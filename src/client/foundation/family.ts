@@ -1,5 +1,7 @@
 import {
   familySchema,
+  libraryCountsSchema,
+  familyKey,
   familyStateSchema,
   workspaceIdentity,
   type Family,
@@ -131,6 +133,18 @@ export async function fetchFamily(account: string) {
   const response = familyStateSchema.parse(await api("/api/family", undefined, account));
 
   return response.families;
+}
+
+export async function fetchLibraryCounts(account: string, signal: AbortSignal) {
+  const data = await api("/api/family?counts=1", undefined, account, "GET", signal);
+  const { libraries } = libraryCountsSchema.parse(data);
+
+  return new Map(
+    libraries.map(
+      ({ familyId, places, routes }) =>
+        [familyId ? familyKey(account, familyId) : account, { places, routes }] as const,
+    ),
+  );
 }
 
 export function initialWorkspace(account?: string) {

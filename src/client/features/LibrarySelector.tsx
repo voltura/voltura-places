@@ -1,15 +1,89 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { dismissPopup } from "../ui/dismissPopup";
 import { useOverlayScrollLock } from "../ui/useOverlayScrollLock";
-import { Check, ChevronDown, LockKeyhole, Users, Plus, UserPlus, Settings2 } from "lucide-react";
+import type { Message } from "../foundation/i18n";
+import type { LibraryCount } from "../../shared/families";
+import {
+  MapPin,
+  Route,
+  Check,
+  ChevronDown,
+  LockKeyhole,
+  Users,
+  Plus,
+  UserPlus,
+  Settings2,
+} from "lucide-react";
+
+type Translate = (key: Message) => string;
+
+function countDescription(count: LibraryCount | undefined, t: Translate, matching?: LibraryCount) {
+  if (!count) {
+    return t("unknownLibraryCount");
+  }
+  if (matching && (count.places || count.routes)) {
+    return (["places", "routes"] as const)
+      .filter((kind) => count[kind] > 0)
+      .map((kind) =>
+        t(kind === "places" ? "matchingPlacesCount" : "matchingRoutesCount")
+          .replace("{matching}", String(matching[kind]))
+          .replace("{total}", String(count[kind])),
+      )
+      .join(" · ");
+  }
+  const places =
+    count.places === 1
+      ? t("placeCountOne")
+      : t("placeCountMany").replace("{count}", String(count.places));
+  const routes =
+    count.routes === 1
+      ? t("routeCountOne")
+      : t("routeCountMany").replace("{count}", String(count.routes));
+
+  return places + " · " + routes;
+}
+
+function LibraryTotals({
+  count,
+  matching,
+  description,
+}: {
+  count?: LibraryCount;
+  matching?: LibraryCount;
+  description: string;
+}) {
+  const format = (kind: keyof LibraryCount) =>
+    matching && count?.[kind] ? String(matching[kind]) + " / " + count[kind] : count?.[kind];
+
+  return (
+    <small className="library-totals" aria-hidden="true" data-tooltip={description}>
+      {count ? (
+        <>
+          <b>
+            <MapPin size={17} />
+            {format("places")}
+          </b>
+          <b>
+            <Route size={17} />
+            {format("routes")}
+          </b>
+        </>
+      ) : (
+        "—"
+      )}
+    </small>
+  );
+}
 
 export function LibrarySelector({
+  totals,
+  highlight,
+  t,
   value,
   privateValue,
   privateLabel,
   label,
-  count,
-  countLabel,
+  matching,
   memberLabel,
   manageGroupLabel,
   onManageGroup,
@@ -23,12 +97,14 @@ export function LibrarySelector({
   joinGroupLabel,
   onJoinGroup,
 }: {
+  totals: ReadonlyMap<string, LibraryCount>;
+  highlight: boolean;
+  t: Translate;
   value: string;
   privateValue: string;
   privateLabel: string;
   label: string;
-  count: string;
-  countLabel: string;
+  matching?: LibraryCount;
   memberLabel?: string;
   manageGroupLabel: string;
   onManageGroup?: () => void;
@@ -42,6 +118,15 @@ export function LibrarySelector({
   joinGroupLabel: string;
   onJoinGroup: () => void;
 }) {
+  const [discovered, setDiscovered] = useState(false);
+  useLayoutEffect(() => {
+    if (open || value !== privateValue) {
+      setDiscovered(true);
+    }
+  }, [open, value, privateValue]);
+  const count = totals.get(value);
+  const countLabel = countDescription(count, t, matching);
+  const hint = highlight && !discovered && !open;
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const options = useRef<HTMLDivElement>(null);
@@ -179,8 +264,17 @@ export function LibrarySelector({
       <button
         ref={trigger}
         className="library-selector-label"
+        data-highlight={hint || undefined}
+        data-tooltip={hint ? t("sharedItemsHint") : undefined}
+        onAnimationEnd={(event) => {
+          if (event.animationName === "library-pulse") {
+            setDiscovered(true);
+          }
+        }}
         aria-label={label}
-        aria-description={[selected, countLabel, memberLabel].filter(Boolean).join(" · ")}
+        aria-description={[selected, countLabel, memberLabel, hint && t("sharedItemsHint")]
+          .filter(Boolean)
+          .join(" · ")}
         aria-controls={open ? menuId : undefined}
         aria-expanded={open && placement === "selector"}
         onClick={() => onOpenChange(!open)}
@@ -209,10 +303,10 @@ export function LibrarySelector({
             </>
           )}
         </span>
-        <span className="library-selector-count" aria-hidden="true">
-          {count}
+        <LibraryTotals count={count} matching={matching} description={countLabel} />
+        <span className="library-chevron" aria-hidden="true">
+          <ChevronDown size={20} />
         </span>
-        <ChevronDown size={20} aria-hidden="true" />
       </button>
       {open && (
         <div
@@ -241,12 +335,15 @@ export function LibrarySelector({
           }}
         >
           {[{ value: privateValue, label: privateLabel }, ...groups].map((group) => {
+            const count = totals.get(group.value);
+            const description = countDescription(count, t);
             const OptionIcon = group.value === privateValue ? LockKeyhole : Users;
 
             return (
               <button
                 key={group.value}
-                className="library-option"
+                className="library-option library-choice"
+                aria-description={description}
                 aria-pressed={group.value === value}
                 onClick={() => {
                   onChange(group.value);
@@ -256,6 +353,7 @@ export function LibrarySelector({
               >
                 <OptionIcon size={22} aria-hidden="true" />
                 <span>{group.label}</span>
+                <LibraryTotals count={count} description={description} />
                 {group.value === value && <Check size={20} aria-hidden="true" />}
               </button>
             );

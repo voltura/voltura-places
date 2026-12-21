@@ -1,15 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { cachedAccount, currentAccount, signOutLocally } from "../foundation/account";
+import {
+  cachedAccount,
+  currentAccount,
+  finishPendingLogout,
+  signOutLocally,
+} from "../foundation/account";
 import type { AccountState } from "../foundation/account-contract";
 import { initialWorkspace } from "../foundation/family";
 import { Operations } from "./operations";
-import { api } from "../foundation/http";
+import { api, ApiError } from "../foundation/http";
 import { removeAccountWorkspaces } from "../foundation/library";
 import type { Message } from "../foundation/i18n";
 
 export function useSession(
   onIdentityChange: (next: AccountState) => void,
-  onError: (key: Message, error?: boolean) => void,
+  notify: (key: Message, error?: boolean) => void,
 ) {
   const [account, setAccount] = useState(cachedAccount);
   const [operations] = useState(
@@ -17,10 +22,16 @@ export function useSession(
   );
   const callbacks = useRef(onIdentityChange);
   callbacks.current = onIdentityChange;
-  const errors = useRef(onError);
-  errors.current = onError;
+  const notices = useRef(notify);
+  notices.current = notify;
   const request = useRef(0);
-  const connection = useRef<Promise<unknown> | null>(null);
+  const connection = useRef<{
+    method: string;
+    result: Promise<{ needsRegistration?: boolean }>;
+  } | null>(null);
+  const [unlinkedChatGPT, setUnlinkedChatGPT] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const registering = useRef(false);
   const active = useRef(true);
   useEffect(() => {
     active.current = true;
@@ -37,6 +48,7 @@ export function useSession(
       const changed = operations.account !== next.account?.id;
       operations.changeAccount(next.account?.id);
       if (changed) {
+        setUnlinkedChatGPT(false);
         callbacks.current(next);
       }
       setAccount((previous) =>
@@ -45,7 +57,7 @@ export function useSession(
     },
     [operations],
   );
-  const refreshAccount = useCallback(async () => {
+  const readAccount = useCallback(async () => {
     if (!active.current) {
       return;
     }
@@ -54,6 +66,8 @@ export function useSession(
       const next = await currentAccount();
       if (active.current && version === request.current) {
         accept(next);
+
+        return next;
       }
     } catch (error) {
       if (active.current && version === request.current) {
@@ -61,6 +75,13 @@ export function useSession(
       }
     }
   }, [accept]);
+  // The return handler reads the new session once the provider request settles.
+  // Avoid accepting a previous account from a simultaneous startup/focus read.
+  const refreshAccount = useCallback(async () => {
+    if (!connection.current && !registering.current) {
+      await readAccount();
+    }
+  }, [readAccount]);
   const discardStaleIdentity = useCallback(() => {
     if (operations.account && cachedAccount().account?.id !== operations.account) {
       request.current++;
@@ -71,6 +92,7 @@ export function useSession(
   const signOut = useCallback(async () => {
     const id = operations.account;
     request.current++;
+    connection.current = null;
     // Invalidate before any await, including a repeated guest logout.
     operations.invalidate();
     accept({ ...account, account: null });
@@ -79,6 +101,36 @@ export function useSession(
       await refreshAccount().catch(() => {});
     }
   }, [account, accept, operations, refreshAccount]);
+
+  const createWithChatGPT = async () => {
+    if (!unlinkedChatGPT || operations.account || registering.current) {
+      return;
+    }
+    const operation = operations.capture("account");
+    registering.current = true;
+    setCreating(true);
+    try {
+      await finishPendingLogout();
+      if (!operation.isCurrent()) {
+        return;
+      }
+      await api("/api/account/connect", { provider: "chatgpt", linking: false });
+      if (operation.isCurrent()) {
+        const next = await readAccount();
+        if (!next?.account?.methods.some((item) => item.provider === "chatgpt")) {
+          throw new Error("chatGPTConnectFailed");
+        }
+      }
+    } catch {
+      if (operation.isCurrent()) {
+        setUnlinkedChatGPT(false);
+        notices.current("chatGPTConnectFailed", true);
+      }
+    } finally {
+      registering.current = false;
+      setCreating(false);
+    }
+  };
 
   const deleteAccount = async () => {
     const operation = operations.capture("account");
@@ -113,38 +165,85 @@ export function useSession(
 
     const operation = operations.capture("account");
     if (value && /^(google|chatgpt)(-link)?$/.test(value)) {
-      connection.current = api("/api/account/connect", {
-        provider: value.startsWith("google") ? "google" : "chatgpt",
-        linking: value.endsWith("-link"),
-      });
+      connection.current = {
+        method: value,
+        result: finishPendingLogout().then(() =>
+          api<{ needsRegistration?: boolean }>("/api/account/connect", {
+            provider: value.startsWith("google") ? "google" : "chatgpt",
+            linking: value.endsWith("-link"),
+            ...(value === "chatgpt" ? { existingOnly: true } : {}),
+          }),
+        ),
+      };
       clearReturnParameter();
     }
     // Replay the subscription, not the connect request, under React StrictMode.
     if (connection.current) {
-      void connection.current
-        .then(() => {
-          if (current) {
-            return refreshAccount();
+      const { method, result } = connection.current;
+
+      const complete = async () => {
+        let response;
+        let failure: Message | undefined;
+        try {
+          response = await result;
+        } catch (error) {
+          failure =
+            method === "chatgpt-link" && error instanceof ApiError && error.status === 409
+              ? "chatGPTLinkConflict"
+              : method.startsWith("chatgpt")
+                ? "chatGPTConnectFailed"
+                : "serviceUnavailable";
+        }
+        if (!current || connection.current?.result !== result) {
+          return;
+        }
+        const next = operation.isCurrent() ? await readAccount().catch(() => undefined) : undefined;
+        if (connection.current?.result !== result) {
+          return;
+        }
+        connection.current = null;
+        if (!current || (!next && !operation.isCurrent())) {
+          return;
+        }
+        // Accepting a session clears prior notices. Report callback failures afterwards.
+        if (!response || !next) {
+          notices.current(failure ?? "serviceUnavailable", true);
+
+          return;
+        }
+        if (method === "chatgpt" && response.needsRegistration) {
+          if (!next.account) {
+            setUnlinkedChatGPT(true);
+          } else {
+            notices.current("chatGPTLinkHint");
           }
-        })
-        .catch(() => {
-          if (current && operation.isCurrent()) {
-            errors.current("serviceUnavailable", true);
+        } else if (method.startsWith("chatgpt")) {
+          if (!next.account?.methods.some((item) => item.provider === "chatgpt")) {
+            notices.current("chatGPTConnectFailed", true);
+          } else if (method === "chatgpt-link") {
+            notices.current("chatGPTLinked");
           }
-        });
+        }
+      };
+
+      void complete();
     }
     if (value === "error") {
-      errors.current("serviceUnavailable", true);
+      notices.current("serviceUnavailable", true);
       clearReturnParameter();
     }
 
     return () => {
       current = false;
     };
-  }, [operations, refreshAccount]);
+  }, [operations, readAccount]);
 
   return {
     account,
+    unlinkedChatGPT,
+    dismissChatGPT: () => setUnlinkedChatGPT(false),
+    createWithChatGPT,
+    creating,
     operations,
     refreshAccount,
     discardStaleIdentity,

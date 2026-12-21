@@ -1,3 +1,7 @@
+# 0.6.1 — Account return and group discovery, 21 December 2026
+
+Local browser tests exercise the Sites return URL, linked and unlinked identities, explicit registration, sign-in field validation, separate counts, and chevron alignment at 320, 390 and 1366 pixels. Synthetic worker tests exercise the real session, identity, membership and count queries, including deleted records and removed memberships. The visual pass uses isolated English Chromium and Swedish WebKit profiles. The provider chooser, real identities, inbox delivery and physical phones are outside these tests.
+
 # Library, field use and promo review, 21 December 2026
 
 The owner reviewed the app locally and approved publication of the app and both localized promotional pages. These results cover the 0.6.0 pre-release checks.

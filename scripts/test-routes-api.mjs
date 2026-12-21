@@ -276,12 +276,37 @@ try {
       )
       .bind(group, a.account),
   ]);
+  const countPath = "/api/family?counts=1";
+  check((await req(countPath)).status, 401, "Anonymous sessions cannot read library counts");
+  check(
+    (await req(countPath, { ...a, account: b.account })).status,
+    409,
+    "Counts require the active account",
+  );
+
+  const totals = async (who) => (await req(countPath, who)).json();
+
+  const personal = { familyId: null, places: 0, routes: 1 };
+  const shared = { familyId: group, places: 1, routes: 1 };
+  await db
+    .prepare(
+      "INSERT INTO places_records(account_id,id,kind,value,revision,deleted,last_mutation) VALUES(?, 'live', 'place', '{}', 1, 0, 'fixture'),(?, 'gone', 'route', '{}', 2, 1, 'fixture')",
+    )
+    .bind(group, group)
+    .run();
+  assert.deepEqual(await totals(a), { libraries: [personal, shared] });
+  assert.deepEqual(await totals(b), { libraries: [{ ...personal, routes: 0 }, shared] });
   const groupToken = await create(a, { "X-Places-Family": group });
   await db
     .prepare("DELETE FROM places_family_members WHERE family_id=? AND account_id=?")
     .bind(group, a.account)
     .run();
   check((await read(groupToken)).status, 404, "membership loss blocks read");
+  assert.deepEqual(
+    await totals(a),
+    { libraries: [personal] },
+    "Revoked groups disappear from the counts",
+  );
   await db.prepare("INSERT INTO places_family_members VALUES(?,?,1)").bind(group, a.account).run();
   check(
     (await req(sharePath, b, "DELETE", undefined, { "X-Places-Family": group })).status,

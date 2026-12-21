@@ -1,5 +1,9 @@
 # UI contract
 
+The selected library and the group picker use the same pin and route icons with separate counts. Filters show matches against totals on the selected library. The picker shows unfiltered totals and a dash for unknown counts. When private places are selected and a group has content, the chevron pulses four times in the current theme. Opening the picker from either control ends the hint. The app never changes the save destination to follow that hint.
+
+The welcome and sign-in screens explain group sharing in English and Swedish. Email and one-time code fields use themed hints and inline errors with focus and accessible descriptions. An unlinked ChatGPT login offers a choice between returning to an existing account to link it and explicitly creating a new one.
+
 When the save bar is hidden on a writable library map, Drop pin and Show save bar share a fixed row above the bottom safe area. The two pills have matching heights and align with the left and right edges of the header content. Taps and drags between them reach the map. In fullscreen and with the save bar open, Drop pin sits inside the lower-left corner of the map.
 
 On the library map, Drop pin / Sätt ut nål opens a crosshair at the current center and zoom. Tap a spot or pan the map, then choose Use this spot / Använd den här platsen to name it in the place editor. Save commits it to the selected library with unknown GPS accuracy and no initial visit status. Cancel returns focus to Drop pin and preserves the browsing view. Writable libraries offer the action in regular and fullscreen maps, including empty and filtered views. An empty map starts near a recent location already available to Places or shows Sweden. Opening the picker does not request location permission. The coordinates can be saved offline while the map background is unavailable.

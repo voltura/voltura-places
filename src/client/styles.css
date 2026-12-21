@@ -3308,12 +3308,6 @@ details p {
   outline: 2px solid var(--focus);
   outline-offset: -3px;
 }
-.library-selector-label .library-selector-count {
-  display: block;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-  color: var(--muted);
-}
 .library-selector-label .library-selector-text {
   display: block;
 }

@@ -1,5 +1,6 @@
 import type { AttachmentIssues } from "../foundation/sync-attachments";
 import { useEffect, useId, useRef, useState } from "react";
+import { z } from "zod";
 import {
   Cloud,
   ArrowRight,
@@ -172,6 +173,8 @@ function ProfileName({
   );
 }
 
+const validEmail = z.email().max(254);
+
 export function AccountPanel({
   state,
   t,
@@ -195,6 +198,10 @@ export function AccountPanel({
 }) {
   const [email, setEmail] = useState("");
   const [otp, setOtp] = useState("");
+  const emailField = useRef<HTMLInputElement>(null);
+  const codeField = useRef<HTMLInputElement>(null);
+  const hintId = useId();
+  const [invalid, setInvalid] = useState<"email" | "code" | null>(null);
   const [phase, setPhase] = useState<"email" | "code" | "verified" | "connected">("email");
   const sent = phase !== "email";
   const [linking, setLinking] = useState(false);
@@ -279,14 +286,21 @@ export function AccountPanel({
     execute(async () => {
       await startLink("chatgpt");
       const returnTo = `/?account=chatgpt${state.account ? "-link" : ""}`;
-      location.assign(`/signin-with-chatgpt?returnTo=${encodeURIComponent(returnTo)}`);
+      // Sites owns the top-level sign-in flow and expects this exact query key.
+      const link = document.createElement("a");
+      link.href = `/signin-with-chatgpt?return_to=${encodeURIComponent(returnTo)}`;
+      link.target = "_top";
+      link.click();
     });
 
   const send = () =>
     execute(async () => {
       await startLink("email");
       setLinking(!!state.account);
-      await api("/api/auth/email-otp/send-verification-otp", { email, type: "sign-in" });
+      await api("/api/auth/email-otp/send-verification-otp", {
+        email: email.trim(),
+        type: "sign-in",
+      });
       setPhase("code");
     });
 
@@ -294,7 +308,7 @@ export function AccountPanel({
     execute(async () => {
       if (phase === "code") {
         try {
-          await api("/api/auth/sign-in/email-otp", { email, otp });
+          await api("/api/auth/sign-in/email-otp", { email: email.trim(), otp });
         } catch (error) {
           if (error instanceof ApiError && [400, 401, 403].includes(error.status)) {
             setError(t("invalidSignInCode"));
@@ -329,7 +343,12 @@ export function AccountPanel({
     <div className="stack">
       {state.providers.google &&
         (!state.account || !state.account.methods.some((m) => m.provider === "google")) && (
-          <button className="button outline" disabled={busy} onClick={() => void google()}>
+          <button
+            className="button outline"
+            disabled={busy}
+            data-tooltip={t(state.account ? "linkMethodHint" : "googleSignInHint")}
+            onClick={() => void google()}
+          >
             <span className="google-g">G</span>
             {t(state.account ? "linkGoogle" : "continueGoogle")}
             <ArrowRight size={18} />
@@ -346,7 +365,12 @@ export function AccountPanel({
       {!import.meta.env.DEV &&
         state.providers.chatgpt &&
         (!state.account || !state.account.methods.some((m) => m.provider === "chatgpt")) && (
-          <button className="button outline" disabled={busy} onClick={() => void native()}>
+          <button
+            className="button outline"
+            disabled={busy}
+            data-tooltip={t(state.account ? "linkMethodHint" : "chatGPTSignInHint")}
+            onClick={() => void native()}
+          >
             {t(state.account ? "linkChatGPT" : "continueChatGPT")}
             <ArrowRight size={18} />
           </button>
@@ -360,42 +384,88 @@ export function AccountPanel({
         (!state.account || !state.account.methods.some((m) => m.provider === "email")) && (
           <form
             className="stack"
+            noValidate
             onSubmit={(e) => {
               e.preventDefault();
+              if (busy) {
+                return;
+              }
+              if (!sent && !validEmail.safeParse(email.trim()).success) {
+                setInvalid("email");
+                emailField.current?.focus();
+
+                return;
+              }
+              if (phase === "code" && !/^[0-9]{6}$/.test(otp)) {
+                setInvalid("code");
+                codeField.current?.focus();
+
+                return;
+              }
+              setInvalid(null);
               void (sent ? verify() : send());
             }}
           >
             <label>
               {t("email")}
               <input
+                ref={emailField}
                 type="email"
                 autoComplete="email"
+                aria-invalid={invalid === "email" || undefined}
+                aria-describedby={invalid === "email" ? hintId : undefined}
+                data-tooltip={invalid === "email" || sent ? "" : t("emailFieldHint")}
                 maxLength={254}
                 required
                 value={email}
                 disabled={sent || busy}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => {
+                  setInvalid(null);
+                  setEmail(e.target.value);
+                }}
               />
             </label>
+            {invalid === "email" && (
+              <p className="account-validation" id={hintId} role="alert">
+                {t("emailFieldError")}
+              </p>
+            )}
             {sent && (
               <>
                 <p className="notice">{t("codeSent")}</p>
                 <label>
                   {t("code")}
                   <input
+                    ref={codeField}
                     disabled={busy || phase !== "code"}
+                    aria-invalid={invalid === "code" || undefined}
+                    aria-describedby={invalid === "code" ? hintId : undefined}
+                    data-tooltip={invalid === "code" || phase !== "code" ? "" : t("codeFieldHint")}
                     value={otp}
                     inputMode="numeric"
                     autoComplete="one-time-code"
                     pattern="[0-9]{6}"
                     maxLength={6}
-                    onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
+                    onChange={(e) => {
+                      setInvalid(null);
+                      setOtp(e.target.value.replace(/\D/g, ""));
+                    }}
                     required
                   />
                 </label>
+                {invalid === "code" && (
+                  <p className="account-validation" id={hintId} role="alert">
+                    {t("codeFieldError")}
+                  </p>
+                )}
               </>
             )}
-            <button className="button primary" disabled={busy} type="submit">
+            <button
+              className="button primary"
+              disabled={busy}
+              type="submit"
+              data-tooltip={sent ? t("codeFieldHint") : t("emailFieldHint")}
+            >
               <Mail size={18} />
               {t(sent ? "verify" : state.account ? "linkEmail" : "sendCode")}
             </button>
@@ -406,6 +476,7 @@ export function AccountPanel({
                 disabled={busy}
                 onClick={() => {
                   setPhase("email");
+                  setInvalid(null);
                   setOtp("");
                   setError("");
                 }}

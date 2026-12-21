@@ -46,7 +46,7 @@ for (const engine of [chromium, webkit]) {
         await menu.getByRole("button", { name: destination, exact: true }).tap();
         await expect(menu).toBeHidden();
         await expect(selector.locator(".library-selector-name")).toHaveText(destination);
-        await expect(selector.locator(".library-selector-count")).toHaveText("0");
+        await expect(selector.locator(".library-totals b:first-child")).toHaveText("0");
         await expect(page.locator(".save-destination")).toHaveText(`Save to ${destination}`);
       }
       await page.reload();

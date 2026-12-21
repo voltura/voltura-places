@@ -62,7 +62,10 @@ export function TooltipLayer() {
       const center = anchor.left + anchor.width / 2;
       const left = Math.max(9, Math.min(center - box.width / 2, innerWidth - box.width - 9));
       const above = anchor.top - box.height - 10;
-      const below = above < 8 && anchor.bottom + box.height + 10 < innerHeight;
+      // Keep the label above an email or verification field visible while typing.
+      const below =
+        (above < 8 || trigger instanceof HTMLInputElement) &&
+        anchor.bottom + box.height + 10 < innerHeight;
       element.style.left = left + "px";
       element.style.top =
         Math.max(8, Math.min(below ? anchor.bottom + 10 : above, innerHeight - box.height - 8)) +
@@ -187,6 +190,8 @@ export function TooltipLayer() {
     document.addEventListener("focusin", focus, options);
     document.addEventListener("focusout", blur, options);
     document.addEventListener("click", close, options);
+    document.addEventListener("input", close, options);
+    document.addEventListener("submit", close, options);
     document.addEventListener(
       "scroll",
       () => {

@@ -118,6 +118,30 @@ export async function handleFamilies(request: Request, env: Environment) {
     const { account } = identity;
     const sessionArgs = currentSessionArgs(identity);
     if (request.method === "GET") {
+      if (new URL(request.url).searchParams.get("counts") === "1") {
+        // Count only this session's own library and current memberships. Both
+        // subqueries use the live-kind index and never return record payloads.
+        const { results } = await env.DB.prepare(
+          `WITH libraries(id, familyId) AS (
+             SELECT ?, NULL
+             UNION ALL
+             SELECT family_id, family_id FROM places_family_members WHERE account_id=?
+             LIMIT 21
+           )
+           SELECT l.familyId,
+             (SELECT count(*) FROM places_records r WHERE r.account_id=l.id AND r.kind='place' AND r.deleted=0) AS places,
+             (SELECT count(*) FROM places_records r WHERE r.account_id=l.id AND r.kind='route' AND r.deleted=0) AS routes
+           FROM libraries l WHERE ${currentSessionSQL}`,
+        )
+          .bind(account, account, ...sessionArgs)
+          .all();
+        if (!results.length) {
+          throw new WorkspaceError(401, "signInAgain");
+        }
+
+        return Response.json({ libraries: results });
+      }
+
       return Response.json(await state(env, identity));
     }
     if (request.method !== "POST") {

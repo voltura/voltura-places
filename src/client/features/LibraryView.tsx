@@ -49,6 +49,7 @@ type Props = Pick<
     compactHeader?: boolean;
     headerActions?: ReactNode;
     emptyActions?: ReactNode;
+    sharedItems?: boolean;
     onMapSearch?: (query: string, trigger: HTMLButtonElement) => void;
     t: (key: Message) => string;
     places: PlaceRecord[];
@@ -106,6 +107,7 @@ export function LibraryView({
   compactHeader,
   headerActions,
   emptyActions,
+  sharedItems,
   onDropPin,
   onMapActionRow,
   emptyPosition,
@@ -536,13 +538,13 @@ export function LibraryView({
           )}
         </div>
         {view === "map" && !places.length && !hasFilters && (
-          <h1 className="empty-map-title">{t("emptyTitle")}</h1>
+          <h1 className="empty-map-title">{t(sharedItems ? "emptyPrivateTitle" : "emptyTitle")}</h1>
         )}
         {!split && map}
         {!places.length && view !== "gallery" && view !== "map" && (
           <div className="empty-state">
-            <h1>{t("emptyTitle")}</h1>
-            <p>{t("emptyBody")}</p>
+            <h1>{t(sharedItems ? "emptyPrivateTitle" : "emptyTitle")}</h1>
+            <p>{t(sharedItems ? "emptyPrivateGroups" : "emptyBody")}</p>
             {emptyActions}
           </div>
         )}

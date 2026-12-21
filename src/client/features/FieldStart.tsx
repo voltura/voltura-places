@@ -104,6 +104,7 @@ export function FieldStart({
           <select
             name="language"
             aria-label={t("language")}
+            data-tooltip={t("language")}
             value={language}
             onChange={(event) => chooseLanguage(event.target.value === "sv" ? "sv" : "en")}
           >
@@ -169,11 +170,12 @@ export function FieldStart({
         <ExampleLink t={t} language={language} />
         <section className="onboarding-step stack" aria-label={t("accountChoiceAccount")}>
           <p className="onboarding-account-help">{t("accountChoiceBody")}</p>
-          <button className="button primary" onClick={close}>
+          <button className="button primary" data-tooltip={t("guestHint")} onClick={close}>
             {t("continueGuest")}
           </button>
           <button
             className="button outline"
+            data-tooltip={t("accountIntro")}
             onClick={() => {
               close();
               account();
