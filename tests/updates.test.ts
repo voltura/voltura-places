@@ -80,7 +80,9 @@ test("visible tabs check on return and each minute, deduplicate work and announc
     window.dispatchEvent(new Event("online"));
     await Promise.resolve();
     expect(update).toHaveBeenCalledTimes(3);
-    Object.assign(registration, { waiting: {} });
+    Object.assign(registration, {
+      waiting: Object.assign(new EventTarget(), { state: "installed" }),
+    });
     expect(await monitor.check(true)).toBe("ready");
     await monitor.check(true);
     expect(ready).toHaveBeenCalledTimes(1);
@@ -142,6 +144,62 @@ test("tracks delayed installations, including one already running, and detaches 
     final.dispatchEvent(new Event("statechange"));
     registration.dispatchEvent(new Event("updatefound"));
     expect(ready).toHaveBeenCalledTimes(2);
+  } finally {
+    monitor.dispose();
+    vi.unstubAllGlobals();
+  }
+});
+
+test("an already waiting worker settles once and a superseded offer is detached", async () => {
+  vi.stubGlobal("window", new EventTarget());
+  vi.stubGlobal("document", Object.assign(new EventTarget(), { visibilityState: "hidden" }));
+  vi.stubGlobal("navigator", { onLine: true });
+
+  const makeWorker = () =>
+    Object.assign(new EventTarget(), { state: "installed", postMessage: vi.fn() });
+
+  const first = makeWorker();
+  const second = makeWorker();
+  const registration = Object.assign(new EventTarget(), {
+    active: {},
+    waiting: first as typeof first | null,
+    installing: null,
+    update: vi.fn(),
+  });
+  const ready = vi.fn();
+  const settled = vi.fn();
+  const monitor = watchForUpdates(
+    registration as unknown as ServiceWorkerRegistration,
+    ready,
+    settled,
+  );
+  try {
+    expect(ready).toHaveBeenCalledOnce();
+    registration.waiting = second;
+    expect(await monitor.check(true)).toBe("ready");
+    first.state = "redundant";
+    first.dispatchEvent(new Event("statechange"));
+    expect(settled).not.toHaveBeenCalled();
+    expect(monitor.activate()).toBe(true);
+    expect(second.postMessage).toHaveBeenCalledWith({ type: "SKIP_WAITING" });
+    registration.waiting = null;
+    second.state = "activating";
+    second.dispatchEvent(new Event("statechange"));
+    expect(monitor.activate()).toBe(true);
+    expect(second.postMessage).toHaveBeenCalledOnce();
+    second.state = "activated";
+    second.dispatchEvent(new Event("statechange"));
+    second.dispatchEvent(new Event("statechange"));
+    expect(settled).toHaveBeenCalledWith(true);
+    expect(settled).toHaveBeenCalledOnce();
+    expect(monitor.activate()).toBe(false);
+    const third = makeWorker();
+    registration.waiting = third;
+    await monitor.check(true);
+    third.state = "redundant";
+    third.dispatchEvent(new Event("statechange"));
+    expect(settled).toHaveBeenLastCalledWith(false);
+    expect(settled).toHaveBeenCalledTimes(2);
   } finally {
     monitor.dispose();
     vi.unstubAllGlobals();

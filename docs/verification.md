@@ -1,3 +1,7 @@
+# 0.6.3 — Update dialog, 21 December 2026
+
+On 0.6.2 the first-load tab could keep a stale prompt after the replacement worker activated, both locally and from a second tab. The browser regression uses two real clients and a replacement under the same scope. The delayed activation case holds the real update message for 30 seconds of browser time. Additional cases cover a slow first installation, a stalled worker and an offer disappearing before acceptance. The editor tests exercise draft restoration after a real replacement.
+
 # 0.6.2 — Desktop save bar, 21 December 2026
 
 The auto-hide browser scenarios cover the five-second desktop timer, an empty library, pointer and keyboard use, the shortcut, preference persistence, responsive layout and the existing phone scroll gestures. A local Gallery check uses an isolated test account and example photos in English and Swedish to inspect the full bar, the shortcut panel and the restore control next to place details. The phone checks use emulation.

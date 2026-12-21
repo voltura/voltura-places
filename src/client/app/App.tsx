@@ -51,8 +51,7 @@ import {
   RefreshCw,
   ChevronUp,
 } from "lucide-react";
-import { registerSW } from "virtual:pwa-register";
-import { watchForUpdates } from "../foundation/updates";
+import { useAppUpdates } from "./useAppUpdates";
 import { Sheet } from "../ui/Sheet";
 import { Toast } from "../ui/Toast";
 import { Brand } from "../ui/Brand";
@@ -70,7 +69,7 @@ import { defaultFilters, hasLibraryFilters } from "../foundation/library-selecto
 import { messages, type Message } from "../foundation/i18n";
 import { keepOfflineData } from "../foundation/storage";
 import { cachedAccount } from "../foundation/account";
-import { flushDrafts, getDraft, saveVisit } from "../foundation/library";
+import { getDraft, saveVisit } from "../foundation/library";
 import { hasUnfinishedEdits } from "../foundation/editor-draft";
 import { mapURL, type PlaceRecord } from "../../shared/model";
 import { MapSearch } from "../features/MapSearch";
@@ -117,9 +116,12 @@ export function App() {
 
   const [prefs, setPrefs] = usePreferences();
   const t = useMemo(() => messages(prefs.language), [prefs.language]);
-  const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
+  const [notice, setNotice] = useState<{ text: string; error?: boolean; busy?: boolean } | null>(
+    null,
+  );
 
-  const notify = (key: Message, error = false) => setNotice({ text: t(key), error });
+  const notify = (key: Message, error = false) =>
+    setNotice({ text: t(key), error, busy: key === "updating" });
 
   const session = useSession((next) => workspaceController.changeAccount(next), notify);
   const { account, operations } = session;
@@ -276,14 +278,12 @@ export function App() {
     }
   }, [account.account?.id]);
   const [settings, setSettings] = useState<string | null>(null);
-  const [update, setUpdate] = useState(false);
+  const updates = useAppUpdates(notify, () => setNotice(null));
+  const update = updates.ready;
 
   const [mobile, setMobile] = useState(() => matchMedia("(max-width:700px)").matches);
   const fileRef = useRef<HTMLInputElement>(null);
   const importSelection = useRef<(() => boolean) | null>(null);
-  const swUpdate = useRef<((reload?: boolean) => Promise<void>) | null>(null);
-  const applyingUpdate = useRef(false);
-  const updateMonitor = useRef<ReturnType<typeof watchForUpdates> | null>(null);
   const {
     categories,
     categoryLabel,
@@ -410,61 +410,6 @@ export function App() {
 
     return () => clearTimeout(timer);
   }, [notice]);
-  useEffect(() => {
-    if (!import.meta.env.PROD || !("serviceWorker" in navigator)) {
-      return;
-    }
-    let disposed = false;
-    let reloading = false;
-    const workers = navigator.serviceWorker;
-    let controller = workers.controller;
-
-    const reloadAfterDrafts = () => {
-      if (disposed || reloading) {
-        return;
-      }
-      reloading = true;
-      void flushDrafts()
-        .then(() => {
-          if (!disposed) {
-            location.reload();
-          }
-        })
-        .catch(() => {
-          reloading = false;
-          if (!disposed) {
-            notify("storageFailure", true);
-          }
-        });
-    };
-
-    // A replacement can take control before Workbox has announced its waiting event.
-    const controllerChanged = () => {
-      const previous = controller;
-      controller = workers.controller;
-      if (previous && controller && previous !== controller) {
-        reloadAfterDrafts();
-      }
-    };
-
-    workers.addEventListener("controllerchange", controllerChanged);
-    swUpdate.current = registerSW({
-      onRegisteredSW: (_url, registration) => {
-        if (registration && !disposed) {
-          updateMonitor.current = watchForUpdates(registration, () => setUpdate(true));
-        }
-      },
-      onNeedReload: reloadAfterDrafts,
-      onRegisterError: () => {},
-    });
-
-    return () => {
-      disposed = true;
-      workers.removeEventListener("controllerchange", controllerChanged);
-      updateMonitor.current?.dispose();
-    };
-  }, []);
-
   const [updateDraftScope, setUpdateDraftScope] = useState<string | null>(null);
   useEffect(() => {
     let current = true;
@@ -483,28 +428,6 @@ export function App() {
       current = false;
     };
   }, [update, editor, scope]);
-
-  const applyUpdate = async () => {
-    if (applyingUpdate.current) {
-      return;
-    }
-    applyingUpdate.current = true;
-    try {
-      await flushDrafts();
-    } catch {
-      notify("storageFailure", true);
-      applyingUpdate.current = false;
-
-      return;
-    }
-    try {
-      await swUpdate.current?.(true);
-    } catch {
-      notify("serviceUnavailable", true);
-    } finally {
-      applyingUpdate.current = false;
-    }
-  };
 
   const dateFormatter = useMemo(
     () => new Intl.DateTimeFormat(prefs.language, { dateStyle: "medium", timeStyle: "short" }),
@@ -1276,7 +1199,7 @@ export function App() {
           renderedOperation,
           setFilter,
         }}
-        onUpdate={applyUpdate}
+        onUpdate={updates.apply}
       />
       {following.record && (
         <FollowRoute
@@ -1333,32 +1256,7 @@ export function App() {
           preferences={prefs}
           onPreferences={setPrefs}
           onClose={() => setSettings(null)}
-          onCheckUpdates={() => {
-            const monitor = updateMonitor.current;
-            if (!monitor) {
-              notify(navigator.onLine ? "serviceUnavailable" : "offline", true);
-
-              return;
-            }
-            void monitor
-              .check(true)
-              .then((result) => {
-                if (result === "ready") {
-                  setNotice(null);
-                  setUpdate(true);
-
-                  return;
-                }
-                notify(
-                  result === "current"
-                    ? "upToDate"
-                    : result === "offline"
-                      ? "offline"
-                      : "checkingUpdates",
-                );
-              })
-              .catch(() => notify("serviceUnavailable", true));
-          }}
+          onCheckUpdates={updates.check}
           onExport={() => void download()}
           onImport={() => {
             if (workspaceController.canWriteNow()) {
@@ -1417,18 +1315,14 @@ export function App() {
           </Sheet>
         )}
       {update && !editor && (
-        <Sheet
-          title={t("updateReady")}
-          closeLabel={t("updateLater")}
-          onClose={() => setUpdate(false)}
-        >
+        <Sheet title={t("updateReady")} closeLabel={t("updateLater")} onClose={updates.dismiss}>
           <div className="stack">
             <p>{t(updateDraftScope === scope ? "updateDraftHint" : "updateHint")}</p>
-            <button className="button primary" onClick={() => void applyUpdate()}>
+            <button className="button primary" onClick={() => void updates.apply()}>
               <CircleArrowUp size={20} aria-hidden="true" />
               {t("update")}
             </button>
-            <button className="button outline subdued" onClick={() => setUpdate(false)}>
+            <button className="button outline subdued" onClick={updates.dismiss}>
               {t("updateLater")}
             </button>
           </div>

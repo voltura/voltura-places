@@ -336,7 +336,7 @@ for (const engine of [chromium, webkit]) {
           auditWaiting: boolean;
           auditInstallRequested: boolean;
         };
-        const worker = {
+        const worker = Object.assign(new EventTarget(), {
           state: "installed",
           scriptURL: location.origin + "/sw.js",
           postMessage(message: { type?: string }) {
@@ -344,7 +344,7 @@ for (const engine of [chromium, webkit]) {
               state.auditInstallRequested = true;
             }
           },
-        };
+        });
         const original = Object.getOwnPropertyDescriptor(
           ServiceWorkerRegistration.prototype,
           "waiting",
