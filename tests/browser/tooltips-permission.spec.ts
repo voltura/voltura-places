@@ -51,6 +51,9 @@ for (const theme of ["dark", "light"]) {
     await expect(tooltip).toBeHidden();
     await expect(modal).toBeVisible();
     await copy.focus();
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+    await expect(copy).toBeFocused();
     await expect(tooltip).toBeVisible();
     await page.keyboard.press("Tab");
     await expect(tooltip).toBeHidden();

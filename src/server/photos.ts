@@ -1,6 +1,6 @@
 import { readBytes, RequestError, hasCanonicalOrigin } from "./http";
 import { authorizedWorkspace, WorkspaceError, membershipSQL, membershipArgs } from "./workspace";
-import { jpegDimensions, photoHash, PHOTO_BYTES, PHOTO_QUOTA } from "../shared/photos";
+import { jpegDimensions, photoHash, PHOTO_BYTES, PHOTO_COUNT, PHOTO_QUOTA } from "../shared/photos";
 import type { Environment } from "./types";
 import { z } from "zod";
 
@@ -66,7 +66,7 @@ export async function handlePhoto(request: Request, env: Environment) {
   }
   const hash = await photoHash(bytes);
   await env.DB.prepare(
-    `INSERT OR IGNORE INTO places_photos(account_id,id,hash,bytes,data) SELECT ?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM places_photos WHERE account_id=? AND id=?) AND (SELECT COUNT(*) < 1000 AND COALESCE(SUM(bytes),0) + ? <= ? FROM places_photos WHERE account_id=?) AND ${membershipSQL}`,
+    `INSERT OR IGNORE INTO places_photos(account_id,id,hash,bytes,data) SELECT ?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM places_photos WHERE account_id=? AND id=?) AND (SELECT COUNT(*) < ${PHOTO_COUNT} AND COALESCE(SUM(bytes),0) + ? <= ? FROM places_photos WHERE account_id=?) AND ${membershipSQL}`,
   )
     .bind(
       identity.storage,

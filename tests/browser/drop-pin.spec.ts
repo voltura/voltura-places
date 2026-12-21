@@ -167,7 +167,7 @@ test("the Swedish iPhone fullscreen map stays open after naming and saving a pin
     await form.getByLabel("Namn", { exact: true }).fill("Mötesplats");
     await form.getByRole("button", { name: "Spara", exact: true }).tap();
     await expect(form).toHaveCount(0);
-    await expect(map.locator('.places-map-pin[title="Mötesplats"]')).toBeVisible();
+    await expect(map.locator('.places-map-pin[aria-label="Mötesplats"]')).toBeVisible();
     await expect(map.getByText("Sparad på enheten", { exact: true })).toBeVisible();
   } finally {
     await browser.close();
@@ -245,7 +245,7 @@ test.describe("signed-in pin placement", () => {
     });
     await switchLibrary("Walking group · Local copy");
     await mapTab(page).click();
-    await expect(page.locator('.places-map-pin[title="Group meeting spot"]')).toBeVisible();
+    await expect(page.locator('.places-map-pin[aria-label="Group meeting spot"]')).toBeVisible();
     await expect(dropPin(page)).toHaveCount(0);
   });
 });

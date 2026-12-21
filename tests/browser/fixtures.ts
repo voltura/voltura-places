@@ -36,3 +36,25 @@ export async function chooseSaveOption(page: Page, value: "details" | "route") {
     })
     .click();
 }
+
+export function libraryFilters(page: Page, language: "en" | "sv" = "en") {
+  const t = messages(language);
+  const sheet = page.getByRole("dialog", { name: t("visitFilter"), exact: true });
+  const trigger = page.getByRole("button", { name: t("visitFilter"), exact: true });
+  const status = sheet.getByRole("combobox", { name: t("myVisitStatus"), exact: true });
+
+  return {
+    async selectStatus(value: string) {
+      await trigger.click();
+      await status.selectOption(value);
+      await sheet.getByRole("button", { name: t("showResults"), exact: true }).click();
+    },
+    async status() {
+      await trigger.click();
+      const value = await status.inputValue();
+      await sheet.getByRole("button", { name: t("close"), exact: true }).click();
+
+      return value;
+    },
+  };
+}

@@ -151,13 +151,20 @@ test("map is optional, opens saved details under production CSP, and filters sha
   await expect(page.locator(".places-map-pin")).toHaveCount(2);
   await expect(page.getByRole("link", { name: "OpenStreetMap", exact: true })).toBeVisible();
   await expect(page.locator(".leaflet-tile").first()).toHaveAttribute("referrerpolicy", "origin");
-  await page.locator('.places-map-pin[title="Forest picnic"]').click();
+  await page.locator('.places-map-pin[aria-label="Forest picnic"]').click();
+  await expect(page.locator(".map-selection")).toContainText("Forest picnic");
+  await page
+    .locator(".map-selection")
+    .getByRole("button", { name: "Details", exact: true })
+    .click();
   await expect(page.locator(".details-content:visible h2")).toHaveText("Forest picnic");
-  await expect(page.getByRole("button", { name: "Navigate", exact: true })).toBeVisible();
+  await expect(
+    page.locator(".details-content:visible").getByRole("button", { name: "Navigate", exact: true }),
+  ).toBeVisible();
   await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
   await page.getByRole("textbox", { name: "Search places", exact: true }).fill("coffee");
   await expect(page.locator(".places-map-pin")).toHaveCount(1);
-  await expect(page.locator('.places-map-pin[title="City coffee"]')).toBeVisible();
+  await expect(page.locator('.places-map-pin[aria-label="City coffee"]')).toBeVisible();
   await page.getByRole("button", { name: "List", exact: true }).click();
   await expect(page.locator(".place-card")).toHaveCount(1);
   violations.push(
@@ -173,12 +180,22 @@ test("identical pins open a chooser and remain useful offline", async ({ page, c
   const picker = page.getByRole("dialog", { name: "Choose place", exact: true });
   await expect(picker.getByRole("button", { name: "First place", exact: true })).toBeVisible();
   await picker.getByRole("button", { name: "Second place", exact: true }).click();
+  await expect(page.locator(".map-selection")).toContainText("Second place");
+  await page
+    .locator(".map-selection")
+    .getByRole("button", { name: "Details", exact: true })
+    .click();
   await expect(page.locator(".details-content:visible h2")).toHaveText("Second place");
   await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
   await context.setOffline(true);
   await expect(page.locator(".map-warning")).toContainText("Background map unavailable");
   await page.locator(".places-map-cluster").click();
   await picker.getByRole("button", { name: "First place", exact: true }).click();
+  await expect(page.locator(".map-selection")).toContainText("First place");
+  await page
+    .locator(".map-selection")
+    .getByRole("button", { name: "Details", exact: true })
+    .click();
   await expect(page.locator(".details-content:visible h2")).toHaveText("First place");
   await context.setOffline(false);
 });
@@ -191,10 +208,15 @@ test("tile failures preserve pins; local updates and tombstones update the map",
   await start(page, [record("Before")]);
   await openMap(page);
   await expect(page.getByRole("status")).toContainText("Background map unavailable");
-  await expect(page.locator('.places-map-pin[title="Before"]')).toBeVisible();
+  await expect(page.locator('.places-map-pin[aria-label="Before"]')).toBeVisible();
   await seed(page, [record("Before", 59, 18, true), record("After")]);
-  await expect(page.locator('.places-map-pin[title="Before"]')).toHaveCount(0);
-  await page.locator('.places-map-pin[title="After"]').press("Enter");
+  await expect(page.locator('.places-map-pin[aria-label="Before"]')).toHaveCount(0);
+  await page.locator('.places-map-pin[aria-label="After"]').press("Enter");
+  await expect(page.locator(".map-selection")).toContainText("After");
+  await page
+    .locator(".map-selection")
+    .getByRole("button", { name: "Details", exact: true })
+    .click();
   await expect(page.locator(".details-content:visible h2")).toHaveText("After");
 });
 
@@ -275,7 +297,7 @@ for (const width of [375, 390, 1280]) {
         page.evaluate(() => {
           const map = document.querySelector(".library-pane .places-map")!.getBoundingClientRect();
           const pin = document
-            .querySelector('.library-pane .places-map-pin[title="Forest picnic"]')!
+            .querySelector('.library-pane .places-map-pin[aria-label="Forest picnic"]')!
             .getBoundingClientRect();
 
           return Math.abs((map.left + map.right - pin.left - pin.right) / 2);
@@ -398,7 +420,7 @@ test("desktop map uses available width and details shrink to content with amber 
   expect((await page.locator(".library-pane .places-map").boundingBox())!.width).toBeGreaterThan(
     1100,
   );
-  await page.locator('.places-map-pin[title="Trail entrance"]').click();
+  await page.locator('.places-map-pin[aria-label="Trail entrance"]').click();
   await expect(page.locator(".detail-pane .accuracy-imprecise")).toHaveText("±500 m");
   const metadata = page.locator(".detail-pane .details-metadata");
   await expect(metadata.locator("dt")).toHaveText(["Coordinates", "Saved", "Accuracy"]);
@@ -488,7 +510,7 @@ test("map switches between private, active and retained read-only groups without
   await seed(page, [record("Group walk", 55, 13)], `family:${identity.id}:${active.id}`);
   await seed(page, [record("Old walk", 65, 20)], `family:${identity.id}:${archived.id}`);
   await openMap(page);
-  await expect(page.locator('.places-map-pin[title="Private secret"]')).toBeVisible();
+  await expect(page.locator('.places-map-pin[aria-label="Private secret"]')).toBeVisible();
 
   const choose = async (name: string) => {
     await page.getByRole("button", { name: "Choose group", exact: true }).click();
@@ -500,11 +522,15 @@ test("map switches between private, active and retained read-only groups without
     "aria-pressed",
     "true",
   );
-  await expect(page.locator('.places-map-pin[title="Group walk"]')).toBeVisible();
-  await expect(page.locator('.places-map-pin[title="Private secret"]')).toHaveCount(0);
+  await expect(page.locator('.places-map-pin[aria-label="Group walk"]')).toBeVisible();
+  await expect(page.locator('.places-map-pin[aria-label="Private secret"]')).toHaveCount(0);
   await choose(archived.name);
-  await expect(page.locator('.places-map-pin[title="Old walk"]')).toBeVisible();
-  await page.locator('.places-map-pin[title="Old walk"]').click();
+  await expect(page.locator('.places-map-pin[aria-label="Old walk"]')).toBeVisible();
+  await page.locator('.places-map-pin[aria-label="Old walk"]').click();
+  await page
+    .locator(".map-selection")
+    .getByRole("button", { name: "Details", exact: true })
+    .click();
   await expect(
     page.locator(".details-content:visible").getByRole("button", { name: "Edit", exact: true }),
   ).toBeDisabled();
@@ -786,7 +812,7 @@ for (const theme of ["light", "dark"]) {
     await openMap(page);
     for (const color of ["red", "orange", "yellow", "lime", "teal", "cyan"]) {
       await seed(page, recordsFor(color));
-      const dot = page.locator('.places-map-pin[title="Color sample"] .places-map-dot');
+      const dot = page.locator('.places-map-pin[aria-label="Color sample"] .places-map-dot');
       await expect(dot).toHaveClass(`places-map-dot ${color}`);
       expect(
         await dot.evaluate((el) => getComputedStyle(el).getPropertyValue("--marker").trim()),

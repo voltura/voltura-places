@@ -24,6 +24,7 @@ import { type Account } from "../foundation/account-contract";
 import { type FamilyCache } from "../foundation/family";
 import { familyStateSchema, type Family } from "../../shared/families";
 import { Sheet } from "../ui/Sheet";
+import { SelectField } from "../ui/SelectField";
 import { type Message } from "../foundation/i18n";
 
 const knownError = (error: unknown): Message =>
@@ -516,7 +517,7 @@ export function FamilyPanel({
           {cache.families.length > 1 && (
             <label>
               {t("groupChoice")}
-              <select
+              <SelectField
                 value={family.id}
                 disabled={busy}
                 onChange={(e) => setSelectedGroup(e.target.value)}
@@ -526,7 +527,7 @@ export function FamilyPanel({
                     {group.name}
                   </option>
                 ))}
-              </select>
+              </SelectField>
             </label>
           )}
           {cache.families.length === 1 && <h3 className="family-group-name">{family.name}</h3>}
@@ -851,6 +852,7 @@ export function FamilyPanel({
             <button className="button outline" onClick={() => onOpen(group.id)}>
               {t("familyLocalCopy")}
             </button>
+            <p className="muted">{t("backupEncryption")}</p>
             <button className="button outline" onClick={() => onExport(group.id)}>
               <Download size={20} aria-hidden="true" />
               {t("familyExportLocal")}

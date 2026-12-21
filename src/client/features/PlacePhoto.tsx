@@ -20,13 +20,50 @@ export function PlacePhoto({
   ) : null;
 }
 
-function StoredPhotoView({
+export function Thumbnail({
   workspace,
   id,
   t,
 }: {
   workspace: string;
   id: string;
+  t: (key: Message) => string;
+}) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting), {
+      rootMargin: "300px",
+    });
+    observer.observe(ref.current!);
+
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <span className="row-thumbnail" ref={ref}>
+      {visible && (
+        <StoredPhotoView
+          key={JSON.stringify([workspace, id])}
+          workspace={workspace}
+          id={id}
+          t={t}
+          thumbnail
+        />
+      )}
+    </span>
+  );
+}
+
+function StoredPhotoView({
+  thumbnail,
+  workspace,
+  id,
+  t,
+}: {
+  workspace: string;
+  id: string;
+  thumbnail?: boolean;
   t: (key: Message) => string;
 }) {
   const [url, setUrl] = useState<string | null>(null);
@@ -79,6 +116,10 @@ function StoredPhotoView({
     };
   }, [workspace, id]);
 
+  if (thumbnail) {
+    return url ? <img alt="" decoding="async" src={url} /> : null;
+  }
+
   return url ? (
     <PhotoView url={url} t={t} />
   ) : (
@@ -86,7 +127,7 @@ function StoredPhotoView({
   );
 }
 
-function PhotoView({ url, t }: { url: string; t: (key: Message) => string }) {
+export function PhotoView({ url, t }: { url: string; t: (key: Message) => string }) {
   const [fullscreen, setFullscreen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
 

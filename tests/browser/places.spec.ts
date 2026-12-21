@@ -474,7 +474,8 @@ test("desktop stays focused on the library and opens details only for a selected
   await expect(page.getByRole("complementary")).toHaveCount(0);
   await expect(page.locator(".save-dock .dock-hint")).toHaveCount(0);
   await expect(page.getByText("Works offline", { exact: true })).toHaveCount(0);
-  await expect(page.locator(".detail-welcome, .trail-art, .library-title .eyebrow")).toHaveCount(0);
+  await expect(page.locator(".empty-state .trail-art")).toBeVisible();
+  await expect(page.locator(".detail-welcome, .library-title .eyebrow")).toHaveCount(0);
   await page.getByRole("button", { name: "Save position", exact: true }).click();
   await page.getByRole("textbox", { name: "Name", exact: true }).fill("Desktop trailhead");
   await page.getByRole("button", { name: /^(Save|Done)$/, exact: true }).click();
@@ -914,7 +915,13 @@ test("copy feedback stays above an open map dialog and follows it back to the pa
     await toast.evaluate((element) => {
       const r = element.getBoundingClientRect();
 
-      return element.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      const close = element.querySelector("button")!;
+      const box = close.getBoundingClientRect();
+
+      return (
+        !element.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) &&
+        close.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
+      );
     }),
   ).toBe(true);
   await toast.getByRole("button", { name: "Dismiss message", exact: true }).click();

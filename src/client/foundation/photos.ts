@@ -1,3 +1,4 @@
+import { attachmentDownload } from "./attachment-download";
 import { ApiError } from "./http";
 import { workspaceHeaders } from "../../shared/families";
 import { PHOTO_BYTES, SOURCE_PHOTO_BYTES } from "../../shared/photos";
@@ -82,11 +83,7 @@ export async function preparePhoto(file: File, workspace: string, isCurrent = ()
   }
 }
 
-type Download = {
-  clients: Set<() => boolean>;
-  result: Promise<Blob>;
-};
-const downloads = new Map<string, Download>();
+const sharedPhoto = attachmentDownload(downloadPhoto);
 
 export async function loadPhoto(workspace: string, id: string, isCurrent = () => true) {
   if (!isCurrent()) {
@@ -102,33 +99,8 @@ export async function loadPhoto(workspace: string, id: string, isCurrent = () =>
   if (workspace === "guest" || !navigator.onLine) {
     throw new Error("photoUnavailable");
   }
-  const key = JSON.stringify([workspace, id]);
-  let flight = downloads.get(key);
-  // A new visit to the same account must not revive a discarded operation.
-  if (!flight || !Array.from(flight.clients).some((current) => current())) {
-    const clients = new Set([isCurrent]);
 
-    const current = () => Array.from(clients).some((check) => check());
-
-    const result = downloadPhoto(workspace, id, current);
-    flight = { clients, result };
-    downloads.set(key, flight);
-  } else {
-    flight.clients.add(isCurrent);
-  }
-  try {
-    return await flight.result;
-  } finally {
-    flight.clients.delete(isCurrent);
-    if (!flight.clients.size && downloads.get(key) === flight) {
-      downloads.delete(key);
-    }
-    // A closed consumer must receive neither the data nor another consumer's
-    // transport error after its workspace has changed.
-    if (!isCurrent()) {
-      throw new Error("accountChanged");
-    }
-  }
+  return sharedPhoto(workspace, id, isCurrent);
 }
 
 async function downloadPhoto(workspace: string, id: string, isCurrent: () => boolean) {

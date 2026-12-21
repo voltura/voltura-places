@@ -76,7 +76,9 @@ for (const width of [390, 1440]) {
     }
     await page.getByRole("button", { name: "Map", exact: true }).click();
     await page.getByRole("button", { name: "Fullscreen map", exact: true }).click();
-    await page.locator('.map-surface .places-map-pin[title="Fullscreen photo fixture"]').click();
+    await page
+      .locator('.map-surface .places-map-pin[aria-label="Fullscreen photo fixture"]')
+      .click();
     await page
       .getByRole("dialog")
       .getByRole("button", { name: "View photo fullscreen", exact: true })

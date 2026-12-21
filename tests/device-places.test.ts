@@ -18,6 +18,8 @@ import {
   exportBackup,
   importBackup,
 } from "../src/client/foundation/library";
+import { saveCollections } from "../src/client/foundation/collections";
+import { collectionMemberships, visitStatuses } from "../src/shared/visits";
 import { getPhoto, makeStoredPhoto, putPhotos } from "../src/client/foundation/photo-store";
 import type { Entity, RecordState } from "../src/shared/model";
 
@@ -411,3 +413,32 @@ test("a reimported guest ID cannot be finalized against its previous incarnation
     [backup.places[0].value.name, source.value.name].sort(),
   );
 });
+
+test.each([false, true])(
+  "importing private changes leaves a pending guest source safe (replace: %s)",
+  async (replace) => {
+    const source = place();
+    await saveEntity("guest", source);
+    await saveCollections("guest", source.id, ["Winter"], []);
+    await reconcileDevicePlaces(account, [], "auto");
+    const guest = await readWorkspace("guest");
+    const backup = exportBackup(guest);
+    const status = replace ? ("want" as const) : ("none" as const);
+    backup.visits = [{ placeId: source.id, status, collections: ["Spring"] }];
+    await importBackup("guest", backup, replace);
+    const expected = replace ? ["Spring"] : ["Winter", "Spring"];
+    const changed = await readWorkspace("guest");
+    expect(collectionMemberships(changed.records, "guest").get(source.id)).toEqual(expected);
+    await confirmWrites(account);
+    expect(await finishDevicePlaceTransfer(account)).toBe(0);
+    expect(await live("guest")).toHaveLength(1);
+    await reconcileDevicePlaces(account, [], "auto");
+    await confirmWrites(account);
+    expect(await finishDevicePlaceTransfer(account)).toBe(1);
+    const destination = (await readWorkspace(account)).guestPlaces![source.id]!;
+    const transferred = (await readWorkspace(account)).records;
+    expect(collectionMemberships(transferred, account).get(destination)).toEqual(expected);
+    expect(visitStatuses(transferred, account).get(destination)).toBe(status);
+    expect(await live("guest")).toHaveLength(0);
+  },
+);

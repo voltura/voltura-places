@@ -1,3 +1,4 @@
+import { attachmentDownload } from "./attachment-download";
 import { canonicalGeometry, ROUTE_BYTES, type RouteGeometry } from "../../shared/routes";
 import { workspaceHeaders } from "../../shared/families";
 import { getGeometry, putGeometry } from "./route-store";
@@ -22,8 +23,12 @@ export async function loadGeometry(
     throw new Error("geometryUnavailable");
   }
 
-  return geometrySlot(() => downloadGeometry(workspace, id, isCurrent), isCurrent);
+  return sharedGeometry(workspace, id, isCurrent);
 }
+
+const sharedGeometry = attachmentDownload((workspace, id, current) =>
+  geometrySlot(() => downloadGeometry(workspace, id, current), current),
+);
 
 let activeDownloads = 0;
 const waitingDownloads: (() => void)[] = [];
@@ -94,9 +99,15 @@ async function downloadGeometry(
   } finally {
     reader.releaseLock();
   }
-  const input = JSON.parse(
-    new TextDecoder("utf-8", { fatal: true }).decode(buffer.subarray(0, offset)),
-  );
+  let input: unknown;
+  try {
+    input = JSON.parse(
+      new TextDecoder("utf-8", { fatal: true }).decode(buffer.subarray(0, offset)),
+    );
+  } catch {
+    // Invalid UTF-8 also throws TypeError, which fetch uses for network loss.
+    throw new Error("invalidGeometry");
+  }
   const validated = await canonicalGeometry(input);
   if (validated.id !== id) {
     throw new Error("invalidGeometry");
@@ -126,6 +137,9 @@ export async function uploadGeometry(workspace: string, id: string, isCurrent = 
   }
   if (!response.ok) {
     void response.body?.cancel();
-    throw new ApiError(response.status, "geometryUnavailable");
+    throw new ApiError(
+      response.status,
+      response.status === 413 ? "routeQuota" : "geometryUnavailable",
+    );
   }
 }

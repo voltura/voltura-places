@@ -31,6 +31,7 @@ export async function api<T>(
     headers: {
       "X-Places-Photos": "1",
       "X-Places-Routes": "1",
+      "X-Places-Collections": "1",
       ...(body === undefined ? {} : { "Content-Type": "application/json" }),
       ...(account ? workspaceHeaders(account) : {}),
     },

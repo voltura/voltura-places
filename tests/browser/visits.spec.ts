@@ -1,4 +1,4 @@
-import { test, expect, chooseSaveOption } from "./fixtures";
+import { libraryFilters, test, expect, chooseSaveOption } from "./fixtures";
 
 test.use({ serviceWorkers: "block" });
 
@@ -33,9 +33,18 @@ for (const width of [390, 1280]) {
     await expect(
       details.getByRole("combobox", { name: "My visit status", exact: true }),
     ).toBeEnabled();
-    const statusLabel = await details.locator(".visit-status-row > span").boundingBox();
+    const statusLabel = await details.locator(".visit-status-row > span:first-child").boundingBox();
     const statusChoice = await details.locator(".visit-status-row select").boundingBox();
     const statusBlock = await details.locator(".personal-visit").boundingBox();
+    const chevron = await details.locator(".visit-status-row svg").boundingBox();
+    expect(chevron!.width).toBe(24);
+    expect(
+      Math.abs(statusChoice!.y + statusChoice!.height / 2 - chevron!.y - chevron!.height / 2),
+    ).toBeLessThan(1);
+    const endPadding = await details
+      .locator(".visit-status-row select")
+      .evaluate((node) => parseFloat(getComputedStyle(node).paddingInlineEnd));
+    expect(statusChoice!.x + statusChoice!.width - endPadding).toBeLessThanOrEqual(chevron!.x - 6);
     await expect(details.locator(".visit-status-row")).toHaveCSS("font-size", "16px");
     await expect(details.locator(".visit-status-row select")).toHaveCSS("font-size", "16px");
     expect(statusChoice!.x).toBeGreaterThanOrEqual(statusLabel!.x + statusLabel!.width);
@@ -52,16 +61,13 @@ for (const width of [390, 1280]) {
         .getByRole("button", { name: "Close", exact: true })
         .click();
     }
-    const statusFilter = page.getByRole("combobox", {
-      name: "Filter content",
-      exact: true,
-    });
+    const statusFilter = libraryFilters(page);
     const row = await page.locator(".search-row").boundingBox();
     expect(row!.height).toBeLessThanOrEqual(58);
-    await statusFilter.selectOption("visited");
+    await statusFilter.selectStatus("visited");
     await expect(page.locator(".place-card")).toHaveCount(0);
     await expect(page.getByText("No matching places", { exact: true })).toBeVisible();
-    await statusFilter.selectOption("want");
+    await statusFilter.selectStatus("want");
     await expect(page.locator(".place-card")).toHaveCount(1);
     await expect(page.locator(".visit-filter")).toHaveClass(/active/);
     await page.getByRole("textbox", { name: "Search places", exact: true }).fill("picnic");
@@ -69,10 +75,15 @@ for (const width of [390, 1280]) {
     await page.getByRole("button", { name: "Map", exact: true }).click();
     await expect(page.locator(".library-pane .map-toolbar")).toContainText("1 place");
     expect((await page.locator(".search-row").boundingBox())!.height).toBe(row!.height);
-    await statusFilter.selectOption("none");
-    await expect(page.locator(".library-pane .places-map")).toHaveCount(0);
+    await statusFilter.selectStatus("none");
+    await expect(page.locator(".library-pane .places-map")).toBeVisible();
+    await expect(page.locator(".library-pane .places-map-pin")).toHaveCount(0);
+    const pin = page.getByRole("button", { name: "Drop pin", exact: true });
+    await pin.click();
+    await expect(page.getByRole("dialog", { name: "Drop pin", exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Clear filters", exact: true }).click();
-    await expect(statusFilter).toHaveValue("all");
+    expect(await statusFilter.status()).toBe("all");
     await expect(page.locator(".library-pane .map-toolbar")).toContainText("1 place");
     await page.getByRole("button", { name: "List", exact: true }).click();
     await page.screenshot({ path: testInfo.outputPath("personal-status-list.png") });

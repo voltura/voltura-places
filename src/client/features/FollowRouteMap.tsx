@@ -80,6 +80,15 @@ export default function FollowRouteMap({
       markerZoomAnimation: false,
     }).setView([record.value.latitude, record.value.longitude], 15);
     instance.attributionControl.setPrefix(false);
+    for (const [direction, text] of [
+      ["in", t("zoomIn")],
+      ["out", t("zoomOut")],
+    ]) {
+      const control = container.current?.querySelector(".leaflet-control-zoom-" + direction);
+      control?.removeAttribute("title");
+      control?.setAttribute("aria-label", text);
+      control?.setAttribute("data-tooltip", text);
+    }
     map.current = instance;
     instance.createPane("follow-location").style.zIndex = "650";
     currentLayer.current = L.layerGroup().addTo(instance);
@@ -149,7 +158,7 @@ export default function FollowRouteMap({
         [record],
         record.id,
         categoryColor,
-        () => {},
+        null,
         { start: t("routeStartMarker"), end: t("routeEndMarker") },
         false,
         record.kind === "route" ? { [record.value.geometryId]: geometry } : undefined,
@@ -186,7 +195,11 @@ export default function FollowRouteMap({
       fillOpacity: 1,
       className: "follow-current-position",
     })
-      .bindTooltip(t("followLive"))
+      .bindTooltip(t("followLive"), {
+        className: "map-search-tooltip",
+        direction: "top",
+        opacity: 1,
+      })
       .addTo(layer);
     if (!initialFit.current) {
       initialFit.current = true;

@@ -37,7 +37,7 @@ export function MapAppChooser({
           .map((provider) => (
             <a
               key={provider}
-              className="map-app-row"
+              className="map-app-row link-highlight"
               href={
                 action === "navigate" && provider !== "geo"
                   ? directionsURL(provider, place)

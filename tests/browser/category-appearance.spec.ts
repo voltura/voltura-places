@@ -57,7 +57,7 @@ for (const theme of ["dark", "light"]) {
       );
       await noIcon.press("Space");
       await expect(noIcon).toHaveAttribute("aria-pressed", "true");
-      await expect(noIcon).toHaveAttribute("title", "No icon");
+      await expect(noIcon).toHaveAttribute("data-tooltip", "No icon");
       await expect(noIcon.locator(".category-no-icon")).toBeVisible();
       await expect(field.locator(".category-name-preview")).toHaveCount(0);
       await expect(page.getByRole("button", { name: "Cyan", exact: true })).toHaveAttribute(

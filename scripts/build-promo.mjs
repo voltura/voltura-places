@@ -35,10 +35,20 @@ try {
   }
 }
 await rm(output, { recursive: true, force: true });
-const css = await readFile("site/site.css");
+const forest = await readFile("site/assets/forest.webp");
+const forestName = `forest.${createHash("sha256").update(forest).digest("hex").slice(0, 16)}.webp`;
+const contour = await readFile("src/client/terrain.svg");
+const terrain = (await readFile("src/client/terrain.css", "utf8")).replaceAll(
+  "./terrain.svg",
+  "data:image/svg+xml;base64," + contour.toString("base64"),
+);
+const css = Buffer.from(
+  terrain + "\n" + (await readFile("site/site.css", "utf8")).replaceAll("forest.webp", forestName),
+);
 const hash = createHash("sha256").update(css).digest("hex").slice(0, 16);
 await mkdir(".artifacts/promo/assets", { recursive: true });
 await mkdir(".artifacts/promo/sv", { recursive: true });
+await writeFile(`.artifacts/promo/assets/${forestName}`, forest);
 await writeFile(`.artifacts/promo/assets/site.${hash}.css`, css);
 const usageScript = await readFile("site/usage.js");
 const usageScriptName = `usage.${createHash("sha256").update(usageScript).digest("hex").slice(0, 16)}.js`;
@@ -54,8 +64,8 @@ for (const [language, c] of Object.entries(content)) {
   const imageUrl = `https://voltura.se/places/assets/${socialName}`;
   const imageAlt =
     language === "sv"
-      ? "Voltura Places — spara platser och hitta dem på din karta"
-      : "Voltura Places — save places and find them on your map";
+      ? "Voltura Places — spara en plats och hitta tillbaka"
+      : "Voltura Places — save a place and find it again";
   const screenshot = await readFile(`site/assets/app-mobile${language === "sv" ? "-sv" : ""}.png`);
   const screenshotName = `app-${language}.${createHash("sha256").update(screenshot).digest("hex").slice(0, 16)}.png`;
   await writeFile(`.artifacts/promo/assets/${screenshotName}`, screenshot);
@@ -74,7 +84,16 @@ for (const [language, c] of Object.entries(content)) {
     }
     themeImages.push({ darkName: names.dark, lightName: names.light, label: labels[skin] });
   }
+  const tourImages = [];
+  for (const view of ["gallery", "filters", "follow"]) {
+    const bytes = await readFile(`site/assets/${view}-${language}.webp`);
+    const name = `${view}-${language}.${createHash("sha256").update(bytes).digest("hex").slice(0, 16)}.webp`;
+    await writeFile(`.artifacts/promo/assets/${name}`, bytes);
+    tourImages.push(name);
+  }
   const html = renderPromo({
+    tourImages,
+    forestName,
     language,
     c,
     prefix,

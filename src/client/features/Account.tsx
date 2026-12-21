@@ -1,3 +1,4 @@
+import type { AttachmentIssues } from "../foundation/sync-attachments";
 import { useEffect, useId, useRef, useState } from "react";
 import {
   Cloud,
@@ -178,6 +179,7 @@ export function AccountPanel({
   onSignOut,
   onSync,
   syncStatus,
+  issues,
   onDelete,
   onRemoveDevice,
 }: {
@@ -187,6 +189,7 @@ export function AccountPanel({
   onSignOut: () => Promise<void>;
   onSync: () => Promise<SyncStatus | undefined>;
   syncStatus: Message;
+  issues?: AttachmentIssues;
   onDelete: () => Promise<void>;
   onRemoveDevice: () => Promise<void>;
 }) {
@@ -200,7 +203,11 @@ export function AccountPanel({
   const [success, setSuccess] = useState<{ key: Message } | null>(null);
   const [manualSyncBusy, setManualSyncBusy] = useState(false);
   const [manualSyncFailed, setManualSyncFailed] = useState(false);
-  const syncDetail = syncStatusDetail(syncStatus);
+  const syncDetail =
+    issues &&
+    ["syncRouteUnavailable", "syncPhotoUnavailable", "syncLimitReached"].includes(syncStatus)
+      ? "syncFileDetail"
+      : syncStatusDetail(syncStatus);
   const accountName = state.account?.methods.find((method) => method.label)?.label ?? t("signedIn");
   useEffect(() => {
     if (!success) {
@@ -480,6 +487,16 @@ export function AccountPanel({
               className="muted small"
               role={manualSyncFailed ? "alert" : undefined}
             >
+              {issues && (
+                <>
+                  {t("syncFileCounts")
+                    .replace("{routes}", String(issues.routes))
+                    .replace("{photos}", String(issues.photos))}
+                  <br />
+                  {issues.routeQuota && <>{t("syncRouteQuota")} </>}
+                  {issues.photoQuota && <>{t("syncPhotoQuota")} </>}
+                </>
+              )}
               {t(syncDetail)}
             </p>
           )}

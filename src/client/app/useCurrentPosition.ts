@@ -4,6 +4,7 @@ import { validPosition } from "../foundation/location-review";
 // Session-only location: never infer the user's position from a saved place.
 export function useCurrentPosition() {
   const [position, setPosition] = useState<GeolocationPosition | null>(null);
+  const [listPosition, setListPosition] = useState<GeolocationPosition | null>(null);
   const expiry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const locationRequest = useRef(0);
   const rememberPosition = useCallback((next: GeolocationPosition | null) => {
@@ -11,11 +12,23 @@ export function useCurrentPosition() {
     clearTimeout(expiry.current);
     if (document.hidden || !next || !validPosition(next)) {
       setPosition(null);
+      setListPosition(null);
 
       return;
     }
     setPosition(next);
-    expiry.current = setTimeout(() => setPosition(null), 60000 - (Date.now() - next.timestamp));
+    // Keep live distances moving, but don't reorder the row being read,
+    // clicked or reached by keyboard. Location loss still clears both fixes.
+    if (!readingList()) {
+      setListPosition(next);
+    }
+    expiry.current = setTimeout(
+      () => {
+        setPosition(null);
+        setListPosition(null);
+      },
+      60000 - (Date.now() - next.timestamp),
+    );
   }, []);
 
   useEffect(() => {
@@ -99,5 +112,48 @@ export function useCurrentPosition() {
     };
   }, [rememberPosition]);
 
-  return { position, rememberPosition };
+  useEffect(() => {
+    if (!position || position === listPosition) {
+      return;
+    }
+
+    const release = () => {
+      if (!readingList()) {
+        setListPosition(position);
+      }
+    };
+
+    const afterMove = () => queueMicrotask(release);
+
+    const events = [
+      "focusin",
+      "focusout",
+      "pointerover",
+      "pointerout",
+      "pointerup",
+      "pointercancel",
+      "close",
+    ];
+    for (const name of events) {
+      document.addEventListener(name, afterMove, true);
+    }
+    release();
+
+    return () => {
+      for (const name of events) {
+        document.removeEventListener(name, afterMove, true);
+      }
+    };
+  }, [position, listPosition]);
+
+  return { position, listPosition: position ? (listPosition ?? position) : null, rememberPosition };
+}
+
+function readingList() {
+  return (
+    !!document.querySelector(
+      ".place-list:focus-within,.place-list:active,.load-more:focus,dialog[open]",
+    ) ||
+    (matchMedia("(hover: hover)").matches && !!document.querySelector(".place-list:hover"))
+  );
 }

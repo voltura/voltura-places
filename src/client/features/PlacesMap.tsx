@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import type { RouteGeometry } from "../../shared/routes";
 import { routeLayers } from "./route-layers";
 import { MapBackgroundContext } from "./MapBackgroundContext";
@@ -41,7 +42,7 @@ type Props = {
   places: PlaceRecord[];
   fitKey: string;
   selected: string | null;
-  onSelect: (id: string) => void;
+  onSelect: (id: string, keyboard?: boolean) => void;
   categoryColor: (id: string) => string;
   t: (key: Message) => string;
 };
@@ -61,47 +62,49 @@ function MapSurface({
   children: ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const inline = useRef<HTMLDivElement>(null);
+  const [canvas] = useState(() => document.createElement("div"));
   const scroll = useRef({ x: 0, y: 0 });
   useLayoutEffect(() => {
     const surface = dialog.current;
-    if (!surface) {
+    if (!surface || !inline.current) {
       return;
     }
     if (fullscreen) {
       scroll.current = { x: window.scrollX, y: window.scrollY };
-      surface.close();
+      surface.appendChild(canvas);
       surface.showModal();
-      surface
-        .querySelector<HTMLButtonElement>(".map-fullscreen-toggle")
-        ?.focus({ preventScroll: true });
-    } else if (surface.matches(":modal")) {
+    } else {
+      const returning = surface.open;
+      inline.current.appendChild(canvas);
+      if (!returning) {
+        return;
+      }
       surface.close();
-      surface.show();
       window.scrollTo(scroll.current.x, scroll.current.y);
-      surface
-        .querySelector<HTMLButtonElement>(".map-fullscreen-toggle")
-        ?.focus({ preventScroll: true });
     }
-  }, [fullscreen]);
+    canvas
+      .querySelector<HTMLButtonElement>(".map-fullscreen-toggle")
+      ?.focus({ preventScroll: true });
+  }, [fullscreen, canvas]);
   if (preview) {
     return children;
   }
 
   return (
-    <dialog
-      ref={dialog}
-      open
-      className={`map-surface${fullscreen ? " is-fullscreen" : ""}`}
-      role={fullscreen ? "dialog" : "region"}
-      aria-label={label}
-      aria-modal={fullscreen ? true : undefined}
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
-    >
-      {children}
-    </dialog>
+    <>
+      <div className="map-surface" ref={inline} hidden={fullscreen} />
+      <dialog
+        ref={dialog}
+        className={fullscreen ? "map-surface is-fullscreen" : "parked-map"}
+        aria-label={label}
+        onCancel={(event) => {
+          event.preventDefault();
+          onClose();
+        }}
+      />
+      {createPortal(children, canvas)}
+    </>
   );
 }
 
@@ -370,12 +373,23 @@ export default function PlacesMap({
       places,
       selected ?? focusId,
       categoryColor,
-      onSelect,
+      preview || recording ? null : onSelect,
       { start: t("routeStartMarker"), end: t(recording ? "routeLatestMarker" : "routeEndMarker") },
       recording,
       geometry,
     );
-  }, [workspace, places, selected, focusId, categoryColor, onSelect, geometry, recording, t]);
+  }, [
+    workspace,
+    places,
+    selected,
+    focusId,
+    categoryColor,
+    onSelect,
+    geometry,
+    recording,
+    preview,
+    t,
+  ]);
   useEffect(() => {
     if (!preview) {
       return;
@@ -428,9 +442,12 @@ export default function PlacesMap({
         if (pin.className !== className) {
           pin.className = className;
         }
-        if (existing.options.title !== place.value.name) {
-          existing.options.title = existing.options.alt = place.value.name;
-          existing.getElement()?.setAttribute("title", place.value.name);
+        if (existing.options.alt !== place.value.name) {
+          existing.options.alt = place.value.name;
+          if (!preview) {
+            existing.getElement()?.setAttribute("aria-label", place.value.name);
+            existing.getElement()?.setAttribute("data-tooltip", place.value.name);
+          }
         }
         if (!existing.getLatLng().equals(L.latLng(position), 0)) {
           removed.push(existing);
@@ -442,7 +459,6 @@ export default function PlacesMap({
       const pin = document.createElement("span");
       pin.className = className;
       const marker = L.marker(position, {
-        title: place.value.name,
         alt: place.value.name,
         keyboard: !preview,
         interactive: !preview,
@@ -462,12 +478,16 @@ export default function PlacesMap({
           key.preventDefault();
         }
         setChoices([]);
-        live().onSelect(place.id);
+        live().onSelect(place.id, event.type === "keypress");
       });
       marker.on("add", () => {
         const active = place.id === live().selected;
         marker.getElement()?.classList.toggle("is-selected", active);
-        marker.getElement()?.setAttribute("aria-pressed", String(active));
+        if (!preview) {
+          marker.getElement()?.setAttribute("aria-pressed", String(active));
+          marker.getElement()?.setAttribute("aria-label", marker.options.alt!);
+          marker.getElement()?.setAttribute("data-tooltip", marker.options.alt!);
+        }
       });
       markersRef.current.set(place.id, marker);
       pinsRef.current.set(place.id, pin);
@@ -495,7 +515,9 @@ export default function PlacesMap({
     for (const id of new Set([previousSelected.current, selected])) {
       const element = id ? markersRef.current.get(id)?.getElement() : undefined;
       element?.classList.toggle("is-selected", id === selected);
-      element?.setAttribute("aria-pressed", String(id === selected));
+      if (!preview) {
+        element?.setAttribute("aria-pressed", String(id === selected));
+      }
     }
     previousSelected.current = selected;
   }, [selected]);
@@ -506,7 +528,8 @@ export default function PlacesMap({
       [".leaflet-control-zoom-out", t("zoomOut")],
     ]) {
       const button = surface?.querySelector(selector);
-      button?.setAttribute("title", label);
+      button?.removeAttribute("title");
+      button?.setAttribute("data-tooltip", label);
       button?.setAttribute("aria-label", label);
     }
     for (const count of surface?.querySelectorAll(".places-map-cluster > span") ?? []) {
@@ -517,7 +540,9 @@ export default function PlacesMap({
     const place = places.find((place) => place.id === focusId);
     if (place) {
       mapRef.current?.setView(point(place, start), 15, { animate: false });
-      container.current?.scrollIntoView({ block: "center", behavior: "instant" });
+      if (!container.current?.closest(".split-view")) {
+        container.current?.scrollIntoView({ block: "center", behavior: "instant" });
+      }
     }
   });
   useEffect(() => {
@@ -529,7 +554,7 @@ export default function PlacesMap({
   return (
     <section
       className={`places-map-section${preview ? " places-map-preview" : ""}`}
-      aria-label={t(preview ? "mapPreview" : "mapView")}
+      aria-label={fullscreen ? undefined : t(preview ? "mapPreview" : "mapView")}
     >
       <MapSurface
         preview={preview}

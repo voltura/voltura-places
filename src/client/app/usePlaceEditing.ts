@@ -53,6 +53,18 @@ export function usePlaceEditing({
   const { operations } = session;
   const { scope, refresh, beginWrite } = workspace;
   const rendered = operations.capture();
+  const [firstSave, setFirstSave] = useState<string | null>(null);
+
+  const markFirstSave = (id: string) => {
+    const source = workspace.workspace;
+    if (
+      source?.key === "guest" &&
+      !source.records.some((r) => !r.deleted && (r.kind === "place" || r.kind === "route"))
+    ) {
+      setFirstSave(id);
+    }
+  };
+
   const transferPending = useRef(reconciling);
   transferPending.current = reconciling;
   const [editor, setEditor] = useState<{
@@ -85,6 +97,7 @@ export function usePlaceEditing({
   };
 
   const reset = () => {
+    setFirstSave(null);
     setEditor(null);
     setCategoryEdit(null);
     setDeletePlace(null);
@@ -190,6 +203,9 @@ export function usePlaceEditing({
     if (!isCurrent()) {
       return;
     }
+    if (entity.kind === "place") {
+      markFirstSave(entity.id);
+    }
     notify("saved");
     setStatus(operation.workspace === "guest" ? "localOnly" : "savedPending");
     sync();
@@ -238,6 +254,7 @@ export function usePlaceEditing({
       if (!isCurrent()) {
         return;
       }
+      markFirstSave(entity.id);
       setSelected(entity.id);
       setEditor({ entity, fresh: true });
       sync();
@@ -411,6 +428,7 @@ export function usePlaceEditing({
   }
 
   return {
+    firstSave,
     editor,
     setEditor: (next: typeof editor) => {
       if (next) {

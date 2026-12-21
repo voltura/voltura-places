@@ -1,3 +1,5 @@
+import { OfflineAssets } from "./OfflineAssets";
+import { CollectionPicker } from "./CollectionPicker";
 import { CategoryIcon } from "./CategoryAppearance";
 import { mapProviders } from "../foundation/map-providers";
 import { placeDetailsName } from "../foundation/place-labels";
@@ -5,18 +7,24 @@ import { Map, Route, ChevronDown, Share2, Pencil, Copy, Info } from "lucide-reac
 import { Suspense, useId, useMemo, useState } from "react";
 import type { LocalRecord, Place, Entity, VisitStatus, PlaceRecord } from "../../shared/model";
 import type { Message } from "../foundation/i18n";
-import { formatAccuracy, type DistanceUnits } from "../foundation/distance";
+import { formatAccuracy, formatDistance, type DistanceUnits } from "../foundation/distance";
+import { InstallPlaces } from "./InstallPlaces";
 import { PlacePhoto } from "./PlacePhoto";
 import { Tooltip } from "../ui/Tooltip";
 
+import { SelectField } from "../ui/SelectField";
 import { DeferredPlacesMap as PlacesMap } from "./DeferredPlacesMap";
 
 export function PlaceDetails({
+  offerInstall,
   canWrite,
   visitStatus,
-  onVisitStatus,
+  onPersonalChange,
+  memberOf,
+  collections,
   record,
   workspace,
+  language,
   units,
   categoryColor,
   categoryFor,
@@ -32,11 +40,17 @@ export function PlaceDetails({
   setEditor,
   copy,
 }: {
+  offerInstall?: boolean;
   canWrite: boolean;
   visitStatus: VisitStatus;
-  onVisitStatus: (status: VisitStatus) => Promise<void>;
+  collections: string[];
+  memberOf: string[];
+  onPersonalChange: (
+    change: { status: VisitStatus } | { names: string[]; original: string[] },
+  ) => Promise<void>;
   record: PlaceRecord;
   workspace: string;
+  language: string;
   units: DistanceUnits;
   categoryColor: (id: string) => string;
   categoryFor: (id: string) => LocalRecord | undefined;
@@ -81,15 +95,14 @@ export function PlaceDetails({
       {record.kind === "route" && (
         <p>
           <Route size={18} aria-hidden="true" /> {Math.floor(record.value.duration / 60000)} min ·{" "}
-          {(record.value.distance / (units === "imperial" ? 1609.344 : 1000)).toFixed(1)}{" "}
-          {units === "imperial" ? "mi" : "km"}
+          {formatDistance(record.value.distance, units, language)}
         </p>
       )}
       {record.value.description && <p className="place-description">{record.value.description}</p>}
       <div className="personal-visit">
-        <label className="visit-status-row" title={t("personalVisitHint")}>
+        <label className="visit-status-row" data-tooltip={t("personalVisitHint")}>
           <span>{t("myVisitStatus")}</span>
-          <select
+          <SelectField
             aria-label={t("myVisitStatus")}
             aria-describedby={visitHintId}
             value={visitStatus}
@@ -99,7 +112,7 @@ export function PlaceDetails({
               setVisitBusy(true);
               setVisitError(false);
               try {
-                await onVisitStatus(value);
+                await onPersonalChange({ status: value });
               } catch {
                 setVisitError(true);
               } finally {
@@ -110,7 +123,7 @@ export function PlaceDetails({
             <option value="none">{t("visitNone")}</option>
             <option value="want">{t("visitWant")}</option>
             <option value="visited">{t("visitVisited")}</option>
-          </select>
+          </SelectField>
         </label>
         <span className="sr-only" id={visitHintId}>
           {t("personalVisitHint")}
@@ -121,6 +134,12 @@ export function PlaceDetails({
           </p>
         )}
       </div>
+      <CollectionPicker
+        t={t}
+        names={collections}
+        selected={memberOf}
+        onSave={(names, original) => onPersonalChange({ names, original })}
+      />
       <PlacePhoto workspace={workspace} id={record.value.photoId} t={t} />
       {record.kind === "route" && (
         <button
@@ -171,6 +190,7 @@ export function PlaceDetails({
         <Route size={20} />
         {t(record.kind === "route" ? "routeNavigate" : "navigate")}
       </button>
+
       <div className="details-secondary-actions">
         <button className="button outline" onClick={() => setSharePlace(record)}>
           <Share2 size={18} />
@@ -184,6 +204,41 @@ export function PlaceDetails({
           <Pencil size={18} />
           {t("editAction")}
         </button>
+      </div>
+      {(record.kind === "route" || record.value.photoId) && (
+        <OfflineAssets
+          key={JSON.stringify([
+            workspace,
+            record.value.photoId,
+            record.kind === "route" && record.value.geometryId,
+          ])}
+          workspace={workspace}
+          path={record.kind === "route" ? record.value.geometryId : undefined}
+          photo={record.value.photoId ?? undefined}
+          t={t}
+        />
+      )}
+      <div className="details-map-preview">
+        <Suspense
+          fallback={
+            <div className="map-preview-loading" role="status">
+              {t("working")}
+            </div>
+          }
+        >
+          <PlacesMap
+            workspace={workspace}
+            key={`${workspace}:${record.id}`}
+            preview
+            onExpand={() => expandMap(record)}
+            places={previewPlaces}
+            fitKey={`${record.value.latitude},${record.value.longitude}`}
+            selected={record.kind === "route" ? record.id : null}
+            onSelect={() => {}}
+            categoryColor={categoryColor}
+            t={t}
+          />
+        </Suspense>
       </div>
       <dl className="details-metadata">
         <div>
@@ -235,28 +290,7 @@ export function PlaceDetails({
           {t("accuracyExplanation")}
         </p>
       )}
-      <div className="details-map-preview">
-        <Suspense
-          fallback={
-            <div className="map-preview-loading" role="status">
-              {t("working")}
-            </div>
-          }
-        >
-          <PlacesMap
-            workspace={workspace}
-            key={`${workspace}:${record.id}`}
-            preview
-            onExpand={() => expandMap(record)}
-            places={previewPlaces}
-            fitKey={`${record.value.latitude},${record.value.longitude}`}
-            selected={record.kind === "route" ? record.id : null}
-            onSelect={() => {}}
-            categoryColor={categoryColor}
-            t={t}
-          />
-        </Suspense>
-      </div>
+      {offerInstall && <InstallPlaces t={t} afterSave />}
     </div>
   );
 }

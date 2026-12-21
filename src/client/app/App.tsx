@@ -1,3 +1,4 @@
+import { collectionKey } from "../../shared/model";
 import { useRouteFollowing } from "./useRouteFollowing";
 import { FollowRoute } from "../features/FollowRoute";
 import { useRouteRecording } from "./useRouteRecording";
@@ -24,6 +25,7 @@ import { FamilyPanel } from "../features/Family";
 import { visitOwner } from "../../shared/visits";
 import { usePreferences } from "./usePreferences";
 import { startActivityReporting } from "../foundation/activity";
+import { useDockClearance } from "../ui/useViewport";
 import { useAutoHideSaveBar } from "./useAutoHideSaveBar";
 import { useCurrentPosition } from "./useCurrentPosition";
 import { SyncStatusIcon, syncStatusWarning } from "../features/SyncStatus";
@@ -45,7 +47,6 @@ import {
   Square,
   Save,
   RefreshCw,
-  Route,
   ChevronUp,
 } from "lucide-react";
 import { registerSW } from "virtual:pwa-register";
@@ -60,7 +61,10 @@ import { LibraryView } from "../features/LibraryView";
 import { LibrarySelector } from "../features/LibrarySelector";
 import { JoinRequests } from "../features/JoinRequests";
 import { familyKey } from "../../shared/families";
-import { InstallPlaces } from "../features/InstallPlaces";
+import { formatAccuracy } from "../foundation/distance";
+import { FieldStart, EmptyActions } from "../features/FieldStart";
+import { saveCollections } from "../foundation/collections";
+import { defaultFilters, hasLibraryFilters } from "../foundation/library-selectors";
 import { messages, type Message } from "../foundation/i18n";
 import { keepOfflineData } from "../foundation/storage";
 import { cachedAccount } from "../foundation/account";
@@ -74,7 +78,7 @@ import type { Operation } from "./operations";
 
 export function App() {
   useEffect(() => startActivityReporting(), []);
-  const { position: currentPosition, rememberPosition } = useCurrentPosition();
+  const { position: currentPosition, listPosition, rememberPosition } = useCurrentPosition();
   const [online, setOnline] = useState(() => navigator.onLine);
   useEffect(() => {
     const update = () => setOnline(navigator.onLine);
@@ -188,6 +192,11 @@ export function App() {
     setFilter,
     visitFilter,
     setVisitFilter,
+    extra,
+    setExtra,
+    wide,
+    fallback,
+    setFallback,
     sort,
     setSort,
     selected,
@@ -203,7 +212,7 @@ export function App() {
   } = browsing;
   const backups = useBackups(session, workspaceController, notify, () => setSettings(null));
   const { backup, reconciling, download, loadFile } = backups;
-  const { status, setStatus, sync, refreshAccount, manualSync } = useSynchronization(
+  const { status, issues, setStatus, sync, refreshAccount, manualSync } = useSynchronization(
     session,
     workspaceController,
     reconciling,
@@ -256,25 +265,60 @@ export function App() {
   const swUpdate = useRef<((reload?: boolean) => Promise<void>) | null>(null);
   const applyingUpdate = useRef(false);
   const updateMonitor = useRef<ReturnType<typeof watchForUpdates> | null>(null);
-  const { categories, categoryLabel, categoryFor, places, visits, filtered, current, conflicts } =
-    useLibraryQueries({
-      workspace,
-      personalWorkspace,
-      scope,
-      selectedFamily,
-      prefs,
-      search,
-      filter,
-      visitFilter,
-      sort,
-      selected,
-      currentPosition,
-    });
+  const {
+    categories,
+    categoryLabel,
+    categoryFor,
+    places,
+    visits,
+    filtered,
+    current,
+    conflicts,
+    collections,
+    memberships,
+  } = useLibraryQueries({
+    workspace,
+    personalWorkspace,
+    scope,
+    selectedFamily,
+    prefs,
+    search,
+    filter,
+    visitFilter,
+    extra,
+    sort,
+    selected,
+    currentPosition: listPosition,
+  });
   useEffect(() => {
     if (workspace && filter !== "all" && !categories.some((category) => category.id === filter)) {
       setFilter("all");
     }
   }, [workspace, categories, filter, setFilter]);
+  useEffect(() => {
+    if (
+      workspace &&
+      extra.collection &&
+      !collections.includes(extra.collection) &&
+      (scope === visitOwner(scope) || personalWorkspace?.key === visitOwner(scope))
+    ) {
+      setExtra({
+        ...extra,
+        collection:
+          collections.find((n) => collectionKey(n) === collectionKey(extra.collection)) ?? "",
+      });
+    }
+  }, [collections, extra, scope, workspace, personalWorkspace, setExtra]);
+  const matchingCount =
+    libraryView === "gallery"
+      ? filtered.reduce((count, r) => count + Number(!!r.value.photoId), 0)
+      : filtered.length;
+  const filtering =
+    !!search.trim() ||
+    filter !== "all" ||
+    visitFilter !== "all" ||
+    hasLibraryFilters(extra) ||
+    libraryView === "gallery";
   const following = useRouteFollowing(scope, places);
   const followingActive = !!following.record;
   const editing = usePlaceEditing({
@@ -447,7 +491,8 @@ export function App() {
   );
 
   useEffect(() => setSaveOptionsOpen(false), [scope, locating, canWrite, reconciling]);
-  const mapFullscreen = fullscreenScope === scope && libraryView === "map";
+  const mapFullscreen =
+    fullscreenScope === scope && (libraryView === "map" || libraryView === "split");
   const [mapActionRow, setMapActionRow] = useState<HTMLDivElement | null>(null);
   const controls = useAutoHideSaveBar(
     prefs.autoHideControls,
@@ -473,61 +518,11 @@ export function App() {
       mapFullscreen ||
       mapSearch ||
       dropPin ||
-      (current && mobile)
+      (current && (mobile || libraryView === "split"))
     ),
     `${scope}:${libraryView}:${mapFullscreen}`,
   );
-  useEffect(() => {
-    const dock = saveDock.current!;
-    const floatingRow = document.querySelector<HTMLElement>(".show-controls")?.parentElement;
-    const header = document.querySelector<HTMLElement>(".app-header")!;
-    const headerContent = header.querySelector<HTMLElement>(".header-inner")!;
-
-    const measure = () => {
-      // The fixed viewport can include a themed scrollbar gutter that the page excludes.
-      dock.style.width = `${header.getBoundingClientRect().width}px`;
-      if (floatingRow) {
-        const bounds = headerContent.getBoundingClientRect();
-        const padding = getComputedStyle(headerContent);
-        floatingRow.style.setProperty(
-          "--controls-left",
-          `${bounds.left + parseFloat(padding.paddingLeft)}px`,
-        );
-        floatingRow.style.setProperty(
-          "--controls-right-edge",
-          `${bounds.right - parseFloat(padding.paddingRight)}px`,
-        );
-      }
-      const clearance = floatingRow
-        ? floatingRow.getBoundingClientRect().height +
-          parseFloat(getComputedStyle(floatingRow).bottom)
-        : dock.getBoundingClientRect().height;
-      document.documentElement.style.setProperty("--save-dock-height", `${clearance}px`);
-      document.documentElement.style.setProperty(
-        "--floating-controls-clearance",
-        `${floatingRow ? clearance + 8 : 0}px`,
-      );
-      // Changing bottom clearance can clamp the document scroll at its end.
-      // That layout adjustment is not an upward browsing gesture.
-      controls.rebase();
-    };
-
-    const observer = new ResizeObserver(measure);
-    observer.observe(dock);
-    observer.observe(header);
-    if (floatingRow) {
-      observer.observe(floatingRow);
-      window.addEventListener("resize", measure);
-    }
-    measure();
-
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", measure);
-      document.documentElement.style.removeProperty("--save-dock-height");
-      document.documentElement.style.removeProperty("--floating-controls-clearance");
-    };
-  }, [controls.hidden, mapActionRow]);
+  useDockClearance(saveDock, controls.hidden, mapActionRow, controls.rebase);
 
   function editMapPoint(operation: Operation, { latitude, longitude }: MapSearchPoint, name = "") {
     if (!operation.isCurrent() || !workspace || reconciling || !workspaceController.canWriteNow()) {
@@ -549,13 +544,44 @@ export function App() {
     return true;
   }
 
+  const firstActions = {
+    t,
+    language: prefs.language,
+    disabled:
+      locating || !workspace || reconciling || !canWrite || recording.busy || !!recording.draft,
+    track: () => void recording.start(),
+    pin: (trigger: HTMLButtonElement) => {
+      const operation = workspaceController.beginWrite();
+      if (!renderedOperation.isCurrent() || !operation.isCurrent()) {
+        return;
+      }
+      setLibraryView("map");
+      const coords = currentPosition?.coords;
+      setDropPin({
+        operation,
+        trigger,
+        view: coords
+          ? { latitude: coords.latitude, longitude: coords.longitude, zoom: 15 }
+          : { latitude: 62, longitude: 16, zoom: 4 },
+      });
+    },
+  };
+  const destination = selectedFamily
+    ? (selectedGroup?.name ?? t("familyLibrary"))
+    : account.account
+      ? t("privateLibrary")
+      : t("deviceLibrary");
+
   const renderDetails = (record: PlaceRecord) => (
     <PlaceDetails
       key={`${scope}:${record.id}`}
       canWrite={canWrite}
       record={record}
+      offerInstall={scope === "guest" && places.length === 1 && editing.firstSave === record.id}
       visitStatus={visits.get(record.id) ?? "none"}
-      onVisitStatus={async (status) => {
+      collections={collections}
+      memberOf={memberships.get(record.id) ?? []}
+      onPersonalChange={async (change) => {
         const key = scope;
         const operation = operations.capture();
 
@@ -564,7 +590,11 @@ export function App() {
           operation.isCurrent() &&
           (operations.account ?? "guest") === visitOwner(key);
 
-        await saveVisit(key, record.id, status, isCurrent);
+        if ("status" in change) {
+          await saveVisit(key, record.id, change.status, isCurrent);
+        } else {
+          await saveCollections(key, record.id, change.names, change.original, isCurrent);
+        }
         if (!isCurrent()) {
           return;
         }
@@ -574,6 +604,7 @@ export function App() {
         }
       }}
       workspace={scope}
+      language={prefs.language}
       units={prefs.units}
       categoryColor={categoryColor}
       categoryFor={categoryFor}
@@ -587,6 +618,7 @@ export function App() {
         setSearch("");
         setFilter("all");
         setVisitFilter("all");
+        setExtra(defaultFilters);
         setLibraryView("map");
         setMapFocus((previous) => ({
           workspace: scope,
@@ -641,6 +673,7 @@ export function App() {
           <div className="floating-control-row">{showSaveBar}</div>
         ))}
       <header className="app-header">
+        <span className="terrain" aria-hidden="true" />
         <div className="header-inner">
           <Brand />
           <div className="header-actions">
@@ -707,15 +740,11 @@ export function App() {
             privateValue={account.account.id}
             privateLabel={t("privateLibrary")}
             label={t("libraryChoice")}
-            count={
-              search.trim() || filter !== "all" || visitFilter !== "all"
-                ? `${filtered.length} / ${places.length}`
-                : `${places.length}`
-            }
+            count={filtering ? `${matchingCount} / ${places.length}` : `${places.length}`}
             countLabel={
-              search.trim() || filter !== "all" || visitFilter !== "all"
+              filtering
                 ? t("matchingPlacesCount")
-                    .replace("{matching}", `${filtered.length}`)
+                    .replace("{matching}", `${matchingCount}`)
                     .replace("{total}", `${places.length}`)
                 : t("placesCount").replace("{total}", `${places.length}`)
             }
@@ -787,19 +816,29 @@ export function App() {
             setMapSearch({ query, trigger, operation: operations.capture() });
           }
         }}
-        emptyActions={
-          <button
-            className="button outline empty-track-route"
-            disabled={locating || !workspace || reconciling || !canWrite || recording.busy}
-            onClick={() => void recording.start()}
-          >
-            <Route size={20} aria-hidden="true" />
-            {t("trackRoute")}
-          </button>
+        emptyActions={<EmptyActions {...firstActions} />}
+        {...{ extra, setExtra, wide, collections, rememberPosition, navigate, fallback }}
+        setCompact={(compactRows) => setPrefs((previous) => ({ ...previous, compactRows }))}
+        onFocus={(id) =>
+          setMapFocus((previous) => ({
+            workspace: scope,
+            id,
+            request: (previous?.request ?? 0) + 1,
+          }))
         }
+        clearSelection={() => setSelected(null)}
+        dismissFallback={() => setFallback(false)}
         onBrowse={controls.browse}
         view={libraryView}
-        setView={setLibraryView}
+        setView={(next) => {
+          if (next !== libraryView) {
+            setMapFocus(null);
+            if (next === "split" || libraryView === "split") {
+              setSelected(null);
+            }
+            setLibraryView(next);
+          }
+        }}
         showDetails={!mobile && !mapFullscreen}
         fullscreen={mapFullscreen}
         onFullscreenChange={(value) => {
@@ -907,7 +946,7 @@ export function App() {
                     )}
                   </h2>
                   {recording.active && (
-                    <div className="route-location-status small muted" role="status">
+                    <div className="route-location-status" role="status">
                       {(
                         [
                           ["waiting", "recordingWaiting"],
@@ -922,7 +961,7 @@ export function App() {
                         <p key={state} aria-hidden={recording.locationState !== state}>
                           {t(label)}
                           {state === "accuracy"
-                            ? ` (±${Math.ceil(recording.accuracy ?? 100)} m)`
+                            ? ` (${formatAccuracy(recording.accuracy ?? 100, prefs.units)})`
                             : ""}
                         </p>
                       ))}
@@ -931,7 +970,14 @@ export function App() {
                   <p className="small muted">
                     {t(recording.active ? "recordingVisible" : "routeRetained")}
                   </p>
-                  <RecordingPreview key={recording.draft.id} draft={recording.draft} t={t} />
+                  <RecordingPreview
+                    active={recording.active}
+                    language={prefs.language}
+                    units={prefs.units}
+                    key={recording.draft.id}
+                    draft={recording.draft}
+                    t={t}
+                  />
                   <div className="route-recording-actions">
                     {recording.active ? (
                       <button
@@ -1041,63 +1087,13 @@ export function App() {
         <Toast {...notice} closeLabel={t("dismissMessage")} onClose={() => setNotice(null)} />
       )}
       {accountChoice && !account.account && !settings && !shared && (
-        <Sheet
-          title={t("accountChoiceTitle")}
-          headerActions={
-            <label className="onboarding-language">
-              <img
-                className="language-flag"
-                src={`/flags/${prefs.language === "sv" ? "se" : "gb"}.svg`}
-                width="24"
-                height="18"
-                alt=""
-              />
-              <select
-                name="language"
-                aria-label={t("language")}
-                value={prefs.language}
-                onChange={(e) => {
-                  const language = e.target.value;
-                  if (language === "en" || language === "sv") {
-                    setPrefs((previous) => ({ ...previous, language }));
-                  }
-                }}
-              >
-                <option value="en" lang="en">
-                  English
-                </option>
-                <option value="sv" lang="sv">
-                  Svenska
-                </option>
-              </select>
-            </label>
-          }
-          closeLabel={t("close")}
-          onClose={completeAccountChoice}
-        >
-          <div className="stack onboarding-steps">
-            <InstallPlaces t={t} firstUse />
-            <section className="onboarding-step stack" aria-labelledby="onboarding-account-title">
-              <h3 className="onboarding-step-heading" id="onboarding-account-title">
-                <span className="onboarding-step-number" aria-hidden="true" />
-                {t("accountChoiceAccount")}
-              </h3>
-              <p className="onboarding-account-help">{t("accountChoiceBody")}</p>
-              <button
-                className="button outline"
-                onClick={() => {
-                  completeAccountChoice();
-                  setSettings("account");
-                }}
-              >
-                {t("signInOrCreate")}
-              </button>
-              <button className="button outline" onClick={completeAccountChoice}>
-                {t("continueGuest")}
-              </button>
-            </section>
-          </div>
-        </Sheet>
+        <FieldStart
+          {...firstActions}
+          save={saveHere}
+          chooseLanguage={(language) => setPrefs((previous) => ({ ...previous, language }))}
+          close={completeAccountChoice}
+          account={() => setSettings("account")}
+        />
       )}
       <input
         ref={fileRef}
@@ -1125,6 +1121,7 @@ export function App() {
       )}
       {recording.entity && (
         <Editor
+          destination={destination}
           entity={recording.entity}
           categories={categories}
           categoryLabel={categoryLabel}
@@ -1179,6 +1176,7 @@ export function App() {
         />
       )}
       <PlaceEditingDialogs
+        destination={destination}
         {...{
           editing,
           scope,
@@ -1199,6 +1197,8 @@ export function App() {
         <FollowRoute
           key={`${scope}:${following.record.id}`}
           record={following.record}
+          units={prefs.units}
+          language={prefs.language}
           workspace={scope}
           t={t}
           categoryColor={categoryColor}
@@ -1211,6 +1211,7 @@ export function App() {
       />
       {settings && (
         <Settings
+          workspace={scope}
           canWrite={canWrite}
           initial={
             settings === "participants" || settings === "createGroup" || settings === "joinGroup"
@@ -1296,6 +1297,7 @@ export function App() {
           }}
           onSignOut={session.signOut}
           syncStatus={syncStatus}
+          issues={online && scope !== "guest" ? issues : undefined}
           onSync={manualSync}
           onDeleteAccount={session.deleteAccount}
           onRemoveDevice={session.removeDevice}
@@ -1312,7 +1314,9 @@ export function App() {
         />
       )}
       {current &&
-        (mobile || (mapFullscreen && fullscreenDetails)) &&
+        (mobile ||
+          (libraryView === "split" && !mapFullscreen) ||
+          (mapFullscreen && fullscreenDetails)) &&
         !editor &&
         !menu &&
         !sharePlace &&

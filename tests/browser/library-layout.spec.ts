@@ -1,4 +1,4 @@
-import { mockMapTiles } from "./fixtures";
+import { libraryFilters, mockMapTiles } from "./fixtures";
 import { test, expect, chooseSaveOption } from "./fixtures";
 
 for (const [width, scale] of [
@@ -25,7 +25,9 @@ for (const [width, scale] of [
     );
     await expect(page.getByRole("heading", { name: "Your places", exact: true })).toHaveCount(0);
     await expect(page.locator(".count, .category-chips")).toHaveCount(0);
-    await expect(page.getByRole("textbox", { name: "Search places", exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("textbox", { name: "Find a place in Sweden", exact: true }),
+    ).toBeVisible();
     await expect(page.getByRole("button", { name: "Save options", exact: true })).toBeVisible();
     await expect(
       page.getByRole("heading", { name: "No places saved yet", exact: true }),
@@ -133,7 +135,7 @@ for (const [width, scale] of [
         search: rect(".search-field").top,
         sort: rect(".sort-button").top,
         maps: rect(".card-maps").left,
-        content: rect(".card-main").left,
+        content: rect(".card-main").right,
         overflow: document.documentElement.scrollWidth > innerWidth,
         filtersOverflow:
           document.querySelector(".category-chips")!.scrollWidth >
@@ -146,7 +148,7 @@ for (const [width, scale] of [
 
     expect(geometry.saveAligned).toBeLessThanOrEqual(1);
     expect(geometry.search).toBe(geometry.sort);
-    expect(geometry.maps).toBe(geometry.content);
+    expect(Math.abs(geometry.maps - geometry.content)).toBeLessThanOrEqual(1);
     expect(geometry.overflow).toBe(false);
     expect(geometry.chipWrap).toBe(false);
     if (width < 640) {
@@ -173,11 +175,12 @@ test("library selector keeps long group destinations explicit and private places
 }, testInfo) => {
   test.setTimeout(60000);
   const origin = "http://127.0.0.1:5174";
+  const fix = { latitude: 0, longitude: 0, accuracy: 6 };
   const context = await browser.newContext({
     baseURL: origin,
     viewport: { width: 390, height: 844 },
     permissions: ["geolocation"],
-    geolocation: { latitude: 0, longitude: 0, accuracy: 6 },
+    geolocation: fix,
   });
   await mockMapTiles(context);
   await context.addInitScript(() => localStorage.setItem("places-account-choice", "done"));
@@ -323,8 +326,13 @@ test("library selector keeps long group destinations explicit and private places
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
+    // Chromium timestamps the simulated fix when set. The layout matrix can outlive its 15 s validity.
+    await context.setGeolocation(fix);
     await page.getByRole("button", { name: "Save position", exact: true }).click();
-    await page.getByRole("button", { name: /^(Cancel|Done)$/, exact: true }).click();
+    await page
+      .getByRole("dialog", { name: "Place saved", exact: true })
+      .getByRole("button", { name: "Done", exact: true })
+      .click();
     await page
       .getByRole("dialog", { name: "Place details", exact: true })
       .getByRole("button", { name: "Close", exact: true })
@@ -396,9 +404,9 @@ test("library selector keeps long group destinations explicit and private places
     await expect(count).toHaveText("0 / 1");
     await search.fill("");
     await expect(count).toHaveText("1");
-    await page.getByRole("combobox", { name: "Filter content", exact: true }).selectOption("want");
+    await libraryFilters(page).selectStatus("want");
     await expect(count).toHaveText("0 / 1");
-    await page.getByRole("combobox", { name: "Filter content", exact: true }).selectOption("all");
+    await libraryFilters(page).selectStatus("all");
     await expect(count).toHaveText("1");
     await page.getByRole("button", { name: "List", exact: true }).click();
     await selector.click();

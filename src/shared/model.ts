@@ -1,7 +1,7 @@
 import { geometryIdSchema, routeBoundsSchema, ROUTE_POINTS } from "./routes";
 import { entityLimits, syncLimits } from "./limits";
 import { z } from "zod";
-import { decodePhoto, encodedPhotoSize, PHOTO_QUOTA } from "./photos";
+import { decodePhoto, encodedPhotoSize, PHOTO_COUNT, PHOTO_QUOTA } from "./photos";
 
 export const idSchema = z.string().regex(/^[a-zA-Z0-9-]{1,80}$/);
 export const categoryIcons = [
@@ -119,11 +119,39 @@ export type Place = z.infer<typeof placeSchema>;
 export type Category = z.infer<typeof categorySchema>;
 export const visitStatusSchema = z.enum(["none", "want", "visited"]);
 export type VisitStatus = z.infer<typeof visitStatusSchema>;
+// Membership is personal, even for places saved in groups. Bound the encoded
+// mutation below the existing 8 KiB limit including JSON escaping.
+export const collectionName = z
+  .string()
+  .trim()
+  .min(1)
+  .max(40)
+  .regex(/^[^\u0000-\u001f\u007f]+$/u);
+
+export const collectionKey = (name: string) => name.normalize().toLowerCase();
+
+export function uniqueCollectionNames(names: Iterable<string>) {
+  const unique = new Map<string, string>();
+  for (const name of names) {
+    const key = collectionKey(name);
+    if (!unique.has(key)) {
+      unique.set(key, name);
+    }
+  }
+
+  return [...unique.values()];
+}
+
+export const collectionsSchema = z
+  .array(collectionName)
+  .max(16)
+  .refine((names) => new Set(names.map(collectionKey)).size === names.length);
 export const visitSchema = z
   .object({
     placeId: idSchema,
     libraryId: z.string().uuid().nullable(),
     status: visitStatusSchema,
+    collections: collectionsSchema.optional(),
     updatedAt: z.string().datetime(),
   })
   .strict();
@@ -176,7 +204,7 @@ export const backupSchema = z
       .optional(),
     photos: z
       .array(z.object({ id: z.string().uuid(), data: z.string().max(350000) }).strict())
-      .max(1000)
+      .max(PHOTO_COUNT)
       .optional(),
     exportedAt: z.string().datetime(),
     places: z
@@ -186,7 +214,15 @@ export const backupSchema = z
       .array(z.object({ id: idSchema, value: categorySchema }).strict())
       .max(entityLimits.category),
     visits: z
-      .array(z.object({ placeId: idSchema, status: visitStatusSchema }).strict())
+      .array(
+        z
+          .object({
+            placeId: idSchema,
+            status: visitStatusSchema,
+            collections: collectionsSchema.optional(),
+          })
+          .strict(),
+      )
       .max(entityLimits.place)
       .optional(),
   })
@@ -353,7 +389,7 @@ export function parseBackupManifest(input: unknown) {
       geometry: entityLimits.place,
       categories: entityLimits.category,
       visits: entityLimits.place,
-      photos: 1000,
+      photos: PHOTO_COUNT,
     })) {
       const rows = candidate[field];
       if (Array.isArray(rows) && rows.length > limit) {

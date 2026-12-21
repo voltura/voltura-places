@@ -260,7 +260,7 @@ export function CategoryAppearancePicker({
                 type="button"
                 key={i}
                 aria-label={t(`icon_${i}`)}
-                title={t(`icon_${i}`)}
+                data-tooltip={t(`icon_${i}`)}
                 aria-pressed={icon === i}
                 onClick={() => onChange({ icon: i })}
               >

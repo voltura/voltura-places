@@ -41,7 +41,7 @@ The formatter command runs ESLint fixes before layout formatting so one command 
 
 `useSynchronization` owns startup/foreground/reconnection/manual synchronization and the existing thirty-second account/record refresh. Overlapping foreground, reconnect and timer events share an account refresh and record sync pass. A committed edit during record sync requests a follow-up pass. It combines selected-group and private-visit status without masking a group failure. The existing foundation synchronization module retains Web Locks, request coalescing, durable flights and retry semantics. Membership polling remains independently owned by the workspace controller, every five seconds while visible/online, with account generations and mutation/request guards.
 
-Editing/GPS, backup/device reconciliation, sharing/group copying and browsing each have a focused controller. Their dialog components compose existing feature views without changing native modal/focus ownership. Pure `foundation/library-selectors.ts` functions derive live places/categories, private visit statuses and filtered/sorted results; the query hook memoizes those results for both List and Map. Browsing owns map selection/fullscreen/provider state. Core feature imports remain eager.
+Editing/GPS, backup/device reconciliation, sharing/group copying and browsing each have a focused controller. Their dialog components compose existing feature views without changing native modal/focus ownership. Pure `foundation/library-selectors.ts` functions derive live places/categories, private visit statuses and filtered/sorted results; the query hook memoizes the shared results for List, Map, Gallery and Split. Browsing owns map selection/fullscreen/provider state. Core feature imports remain eager.
 
 Browser `foundation/http.ts` owns general JSON transport and `ApiError`, independently of synchronization. `account-contract.ts` owns account response validation and schema-derived types. Account/group features import these owners directly; specialized photo byte transport remains separate. No new state-management dependency, endpoint, persisted format or migration is introduced.
 
@@ -50,6 +50,10 @@ Sync failure classification stays in browser foundation; the shared SyncStatus f
 Settings, group management and both editors are part of the initial app bundle. Core interactions never wait for another feature module or loading dialog. The existing optional Leaflet map and photo GPS parser retain their established lazy-loading/offline-precache behavior.
 
 Capacity validation counts live entities in one pass without filtered arrays; single-record replacement retains order/revision semantics without rebuilding the entire records array. Shared digest helpers preserve the existing UTF-8 SHA-256 identities and photo/receipt hashes.
+
+The `?sample=1` entry lazily loads `ExampleLibrary` instead of starting the application, session and synchronization controllers. It reuses the query and browsing hooks, library views, map and following presentation with in-memory records, images, route geometry and a simulated position. The development-only `/review/` entry is a separate, editable capture fixture. Neither entry seeds a real guest library. The local promo preview rewrites app links to the shared review origin in its HTTP response. Generated production HTML retains canonical destinations.
+
+`LibraryRows` progressively mounts matches and handles keyboard continuation. The map can select a record outside the current batch. `TooltipLayer` delegates focus and pointer handling to one themed popover in the relevant modal or document. `route-progress` indexes spherical legs and reports distance estimates only when usable. `sync-attachments` isolates individual unavailable photo and path objects during each pass. The workspace controller still owns the operating identity.
 
 ## Runtime and integration
 

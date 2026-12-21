@@ -434,7 +434,7 @@ test("foreground events share a pull and a committed edit retries the exact lost
   expect(bodies[1]).toBe(bodies[0]);
 });
 
-for (const status of [401, 403, 503]) {
+for (const status of [401, 403, 413, 503]) {
   test(`photo upload HTTP ${status} reports the appropriate sync status`, async ({ page }) => {
     const accountId = "photo-upload-fixture";
     let mutations = 0;
@@ -472,12 +472,27 @@ for (const status of [401, 403, 503]) {
     await editor.getByRole("button", { name: "Save", exact: true }).click();
     expect((await upload).status()).toBe(status);
     await expect(feedback).toHaveText(
-      status === 503
-        ? "Saved locally · will retry"
-        : status === 401
-          ? "Sync sign-in failed"
-          : "Sync access denied",
+      status === 413
+        ? "Sync storage limit reached"
+        : status === 503
+          ? "Saved locally · will retry"
+          : status === 401
+            ? "Sync sign-in failed"
+            : "Sync access denied",
     );
+    if (status === 413) {
+      const close = page
+        .getByRole("dialog", { name: "Place details" })
+        .getByRole("button", { name: "Close", exact: true });
+      if (await close.isVisible()) {
+        await close.click();
+      }
+      await page.getByRole("button", { name: "Account & sync", exact: true }).click();
+      const summary = page.locator("#settings-sync-detail");
+      await expect(summary).toContainText("Route paths 0 · Photos 1");
+      await expect(summary).toContainText("Cloud storage for photos is full.");
+      await expect(page.getByRole("button", { name: "Sync now", exact: true })).toBeEnabled();
+    }
     expect(mutations).toBe(0);
   });
 }

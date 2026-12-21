@@ -8,6 +8,7 @@ import {
 import { categorySchema, type Entity, type LocalRecord } from "../../shared/model";
 import { categoryAppearance, CategoryAppearancePicker, CategoryIcon } from "./CategoryAppearance";
 import type { Message } from "../foundation/i18n";
+import { SelectField } from "../ui/SelectField";
 import { Sheet } from "../ui/Sheet";
 
 /** The form owns its transient edits; composition owns the durable workspace write. */
@@ -111,7 +112,7 @@ export function CategoryEditor({
                   width="24"
                   height="18"
                 />
-                <select
+                <SelectField
                   aria-label={t("categoryNameLanguage")}
                   value={categoryEdit.nameLanguage}
                   onChange={(event) =>
@@ -123,7 +124,7 @@ export function CategoryEditor({
                 >
                   <option value="en">English</option>
                   <option value="sv">Svenska</option>
-                </select>
+                </SelectField>
               </div>
             </div>
             <span

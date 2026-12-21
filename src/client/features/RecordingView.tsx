@@ -19,6 +19,7 @@ export function RecordingView({ title, children }: { title: string; children: Re
       onCancel={(event) => event.preventDefault()}
     >
       <header className="app-header recording-header">
+        <span className="terrain" aria-hidden="true" />
         <div className="header-inner">
           <Brand />
         </div>

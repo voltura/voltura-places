@@ -1,6 +1,13 @@
+import { ViewSwitch } from "./ViewSwitch";
+import { FilterButton, type FilterProps } from "./LibraryFilters";
+import { LibraryRows, MapSelection } from "./LibraryRows";
+import { defaultFilters, hasLibraryFilters } from "../foundation/library-selectors";
+import { formatDistance } from "../foundation/distance";
+import { useMapViewport } from "../ui/useViewport";
 import { CategoryIcon } from "./CategoryAppearance";
 import {
   Suspense,
+  useEffect,
   useId,
   useMemo,
   useRef,
@@ -8,77 +15,84 @@ import {
   type ComponentProps,
   type ReactNode,
 } from "react";
-import {
-  Route,
-  Plus,
-  Search,
-  X,
-  ArrowDownUp,
-  Map as MapIcon,
-  List,
-  MoreHorizontal,
-  ListFilter,
-  Check,
-  Bookmark,
-} from "lucide-react";
+import { Plus, Search, X, ArrowDownUp } from "lucide-react";
 import type { LocalRecord, Place, VisitStatus } from "../../shared/model";
-import type { Language, Message } from "../foundation/i18n";
+import type { Message } from "../foundation/i18n";
 import type { PlaceRecord } from "../../shared/model";
 import { Tooltip } from "../ui/Tooltip";
-import { dateAppearsInPlaceName } from "../foundation/place-labels";
 
 import { DeferredPlacesMap as PlacesMap } from "./DeferredPlacesMap";
 
 type Props = Pick<
   ComponentProps<typeof PlacesMap>,
-  "onDropPin" | "emptyPosition" | "onMapActionRow"
-> & {
-  view: "list" | "map";
-  setView: (view: "list" | "map") => void;
-  showDetails: boolean;
-  fullscreen: boolean;
-  onFullscreenChange: (value: boolean) => void;
-  onBrowse?: () => void;
-  mapFocus: { workspace: string; id: string; request: number } | null;
-  onClearMapFocus: () => void;
-  workspace: string | null;
-  canWrite: boolean;
-  title?: string;
-  compactHeader?: boolean;
-  headerActions?: ReactNode;
-  emptyActions?: ReactNode;
-  onMapSearch: (query: string, trigger: HTMLButtonElement) => void;
-  t: (key: Message) => string;
-  places: PlaceRecord[];
-  filtered: PlaceRecord[];
-  categories: LocalRecord[];
-  visitFilter: string;
-  setVisitFilter: (value: string) => void;
-  visits: Map<string, VisitStatus>;
-  filter: string;
-  setFilter: (value: string) => void;
-  search: string;
-  setSearch: (value: string) => void;
-  sort: string;
-  canSortClosest: boolean;
-  setSort: (value: string) => void;
-  selected: string | null;
-  setSelected: (id: string) => void;
-  setEditor: (v: {}) => void;
-  categoryLabel: (r: LocalRecord) => string;
-  categoryFor: (id: string) => LocalRecord | undefined;
-  categoryColor: (id: string) => string;
-  openMaps: (p: Place) => void;
-  setMenu: (p: PlaceRecord) => void;
-  conflicts: LocalRecord[];
-  onResolve: (id: string, choice: "device" | "cloud" | "both") => void;
-  current: PlaceRecord | undefined;
-  renderDetails: (p: PlaceRecord) => ReactNode;
-  prefs: { language: Language; units?: "metric" | "imperial" };
-};
+  "onDropPin" | "emptyPosition" | "onMapActionRow" | "geometry"
+> &
+  FilterProps & {
+    images?: Map<string, string>;
+    view: "list" | "map" | "split" | "gallery";
+    setView: (view: "list" | "map" | "split" | "gallery") => void;
+    wide: boolean;
+    fallback: boolean;
+    dismissFallback: () => void;
+    navigate?: (p: Place) => void;
+    onFocus: (id: string) => void;
+    clearSelection: () => void;
+    showDetails: boolean;
+    fullscreen: boolean;
+    onFullscreenChange: (value: boolean) => void;
+    onBrowse?: () => void;
+    mapFocus: { workspace: string; id: string; request: number } | null;
+    onClearMapFocus: () => void;
+    workspace: string | null;
+    canWrite: boolean;
+    title?: string;
+    compactHeader?: boolean;
+    headerActions?: ReactNode;
+    emptyActions?: ReactNode;
+    onMapSearch?: (query: string, trigger: HTMLButtonElement) => void;
+    t: (key: Message) => string;
+    places: PlaceRecord[];
+    filtered: PlaceRecord[];
+    categories: LocalRecord[];
+    visitFilter: string;
+    setVisitFilter: (value: string) => void;
+    visits: Map<string, VisitStatus>;
+    filter: string;
+    setFilter: (value: string) => void;
+    search: string;
+    setSearch: (value: string) => void;
+    sort: string;
+    canSortClosest: boolean;
+    setSort: (value: string) => void;
+    selected: string | null;
+    setSelected: (id: string) => void;
+    setEditor?: (v: {}) => void;
+    categoryLabel: (r: LocalRecord) => string;
+    categoryFor: (id: string) => LocalRecord | undefined;
+    categoryColor: (id: string) => string;
+    openMaps: (p: Place) => void;
+    setMenu?: (p: PlaceRecord) => void;
+    conflicts: LocalRecord[];
+    onResolve: (id: string, choice: "device" | "cloud" | "both") => void;
+    current: PlaceRecord | undefined;
+    renderDetails?: (p: PlaceRecord) => ReactNode;
+  };
 
 export function LibraryView({
+  geometry,
+  images,
   view,
+  extra,
+  setExtra,
+  collections,
+  wide,
+  rememberPosition,
+  setCompact,
+  navigate,
+  onFocus,
+  clearSelection,
+  fallback,
+  dismissFallback,
   setView,
   showDetails,
   fullscreen,
@@ -126,8 +140,56 @@ export function LibraryView({
 }: Props) {
   const [fitRequest, setFitRequest] = useState(0);
   const searchField = useRef<HTMLInputElement>(null);
+  const searchLabel = t(places.length ? "search" : "findFirstPlace");
   const mapSearchQuery = search.trim();
-  const hasFilters = !!mapSearchQuery || filter !== "all" || visitFilter !== "all";
+  const tagged = filter !== "all" || visitFilter !== "all" || hasLibraryFilters(extra);
+  const hasFilters = !!mapSearchQuery || tagged;
+  const [highlight, setHighlight] = useState<{ key: string; id: string; keyboard: boolean } | null>(
+    null,
+  );
+  const split = view === "split";
+  const mapView = split || view === "map";
+  const signature = JSON.stringify([workspace, view, search, filter, visitFilter, extra]);
+  const picked =
+    highlight?.key === signature && mapView
+      ? filtered.find((r) => r.id === highlight.id)
+      : undefined;
+  const shared = {
+    t,
+    prefs,
+    images,
+    workspace: workspace ?? "guest",
+    position: emptyPosition,
+    categoryFor,
+    categoryLabel,
+    categoryColor,
+    visits,
+  };
+  useEffect(() => {
+    setHighlight(null);
+  }, [signature]);
+  const frame = useMapViewport({
+    mapView,
+    split,
+    fullscreen,
+    selected: picked?.id,
+    searchField,
+    layoutKey: signature + ":" + places.length + ":" + !!compactHeader,
+  });
+
+  const choose = (id: string, keyboard = false) => {
+    if (!fullscreen && (split || !showDetails)) {
+      clearSelection();
+      setHighlight({ key: signature, id, keyboard });
+    } else {
+      setSelected(id);
+    }
+  };
+
+  const rendered = useMemo(
+    () => (view === "gallery" ? filtered.filter((p) => p.value.photoId) : filtered),
+    [view, filtered],
+  );
   const mapSearchDisclosureId = useId();
   const visitFilterLabel = t(
     visitFilter === "places"
@@ -148,38 +210,14 @@ export function LibraryView({
     setSearch("");
     setFilter("all");
     setVisitFilter("all");
+    setExtra(defaultFilters);
     onClearMapFocus();
     searchField.current?.blur();
   };
 
-  const dateFormat = useMemo(
-    () => new Intl.DateTimeFormat(prefs.language, { day: "numeric", month: "short" }),
-    [prefs.language],
-  );
   const usedCategories = useMemo(
     () => new Set(places.map((p) => categoryFor(p.value.categoryId)?.id ?? "other")),
     [places, categoryFor],
-  );
-
-  const cards = useMemo(
-    () =>
-      view === "list"
-        ? filtered.map((place) => {
-            const category = categoryFor(place.value.categoryId);
-
-            return {
-              place,
-              category,
-              color: categoryColor(place.value.categoryId),
-              label: category ? categoryLabel(category) : t("other"),
-              visit: visits.get(place.id),
-              date: dateAppearsInPlaceName(place.value)
-                ? null
-                : dateFormat.format(new Date(place.value.capturedAt)),
-            };
-          })
-        : [],
-    [view, filtered, categoryFor, categoryColor, categoryLabel, visits, t, dateFormat],
   );
 
   const conflictPlaceNames = useMemo(() => {
@@ -195,7 +233,7 @@ export function LibraryView({
       {t("mapSearchDisclosure")}
     </p>
   );
-  const mapSearchButton = mapSearchQuery && (
+  const mapSearchButton = onMapSearch && mapSearchQuery && (
     <button
       className="button primary"
       aria-describedby={mapSearchDisclosureId}
@@ -205,57 +243,96 @@ export function LibraryView({
     </button>
   );
 
+  const narrowMap = !wide && view === "map" && !compactHeader;
+  const add = setEditor && places.length > 0 && !compactHeader && (
+    <Tooltip text={t("manual")}>
+      <button
+        className="icon-button add-manual"
+        disabled={!canWrite}
+        onClick={() => setEditor({})}
+        aria-label={t("manual")}
+      >
+        <Plus />
+      </button>
+    </Tooltip>
+  );
+  const map = mapView && workspace && (
+    <div ref={frame} className="library-map">
+      <Suspense fallback={<p role="status">{t("working")}</p>}>
+        <PlacesMap
+          onBrowse={onBrowse}
+          onDropPin={onDropPin}
+          onMapActionRow={onMapActionRow}
+          geometry={geometry}
+          emptyPosition={emptyPosition}
+          fullscreen={fullscreen}
+          onFullscreenChange={onFullscreenChange}
+          focusId={mapFocus?.workspace === workspace ? mapFocus.id : null}
+          focusRequest={mapFocus?.workspace === workspace ? mapFocus.request : 0}
+          key={workspace}
+          workspace={workspace}
+          places={filtered}
+          fitKey={signature + fitRequest}
+          selected={picked?.id ?? selected}
+          onSelect={choose}
+          categoryColor={categoryColor}
+          t={t}
+        />
+      </Suspense>
+      {picked && !fullscreen && (
+        <MapSelection
+          {...shared}
+          record={picked}
+          focusDetails={highlight?.keyboard}
+          navigate={navigate}
+          close={() => setHighlight(null)}
+          details={() => setSelected(picked.id)}
+        />
+      )}
+    </div>
+  );
+
   return (
     <main
-      className={`app-main${current ? "" : " library-only"}${view === "map" ? " map-view" : ""}`}
+      className={`app-main field-library${current && !split ? "" : " library-only"}${mapView ? " map-view" : ""}${split ? " split-view" : ""}`}
     >
       <section className="library-pane">
-        {compactHeader && places.length > 0 && <h1 className="sr-only">{title ?? t("library")}</h1>}
-        {((places.length > 0 && !compactHeader) || headerActions) && (
+        {(compactHeader || narrowMap) && places.length > 0 && (
+          <h1 className="sr-only">
+            {title ?? t("library")} {filtered.length} / {places.length}
+          </h1>
+        )}
+        {((places.length > 0 && !compactHeader && !narrowMap) || headerActions) && (
           <div className="library-title">
             {places.length > 0 && !compactHeader && (
               <h1>
                 {title ?? t("library")}
                 <span className="count">
-                  {hasFilters ? `${filtered.length} / ${places.length}` : places.length}
+                  {hasFilters || view === "gallery"
+                    ? `${rendered.length} / ${places.length}`
+                    : places.length}
                 </span>
               </h1>
             )}
             {headerActions}
-            {places.length > 0 && !compactHeader && (
-              <Tooltip text={t("manual")}>
-                <button
-                  className="icon-button add-manual"
-                  disabled={!canWrite}
-                  onClick={() => setEditor({})}
-                  aria-label={t("manual")}
-                >
-                  <Plus />
-                </button>
-              </Tooltip>
-            )}
+            {add}
           </div>
         )}
-        <>
-          <div className="library-view-switch" role="group" aria-label={t("libraryView")}>
-            {(["list", "map"] as const).map((mode) => (
-              <button key={mode} aria-pressed={view === mode} onClick={() => setView(mode)}>
-                {mode === "list" ? (
-                  <List size={20} aria-hidden="true" />
-                ) : (
-                  <MapIcon size={20} aria-hidden="true" />
-                )}
-                {t(mode === "list" ? "listView" : "mapView")}
-              </button>
-            ))}
-          </div>
+        <div className="library-tools">
+          <ViewSwitch
+            view={view}
+            setView={setView}
+            t={t}
+            wide={wide}
+            gallery={places.length > 0 || view === "gallery"}
+          />
           <div className="search-row">
             <div className="search-field">
               <Search size={20} />
               <input
-                aria-label={t("search")}
+                aria-label={searchLabel}
                 ref={searchField}
-                placeholder={t("search")}
+                placeholder={searchLabel}
                 value={search}
                 onChange={(e) => {
                   setSearch(e.target.value);
@@ -276,32 +353,35 @@ export function LibraryView({
                 </button>
               )}
             </div>
+            {narrowMap && add}
             {places.length > 0 && (
-              <label
-                className={`visit-filter sort-button${visitFilter !== "all" ? " active" : ""}`}
-                title={`${t("visitFilter")}: ${visitFilterLabel}`}
-              >
-                <ListFilter size={20} aria-hidden="true" />
-                {visitFilter !== "all" && <span className="filter-dot" aria-hidden="true" />}
-                <select
-                  aria-label={t("visitFilter")}
-                  value={visitFilter}
-                  onChange={(e) => {
-                    setVisitFilter(e.target.value);
-                    onClearMapFocus();
-                  }}
-                >
-                  <option value="all">{t("visitAll")}</option>
-                  <option value="places">{t("onlyPlaces")}</option>
-                  <option value="routes">{t("onlyRoutes")}</option>
-                  <option value="want">{t("visitWant")}</option>
-                  <option value="visited">{t("visitVisited")}</option>
-                  <option value="none">{t("visitNone")}</option>
-                </select>
-              </label>
+              <FilterButton
+                key={workspace}
+                {...{
+                  t,
+                  extra,
+                  setExtra,
+                  collections,
+                  visitFilter,
+                  setVisitFilter,
+                  canSortClosest,
+                  rememberPosition,
+                  prefs,
+                  setCompact,
+                  setSort,
+                  onClearMapFocus,
+                }}
+              />
             )}
-            {places.length > 0 && view === "list" && (
-              <label className="sort-button">
+            {places.length > 0 && view !== "map" && (
+              <label
+                className="sort-button"
+                data-tooltip={
+                  t("sort") +
+                  " · " +
+                  t(sort === "closest" ? "closest" : sort === "name" ? "byName" : "newest")
+                }
+              >
                 <ArrowDownUp size={20} />
                 <select
                   aria-label={t("sort")}
@@ -315,6 +395,20 @@ export function LibraryView({
               </label>
             )}
           </div>
+          {mapSearchButton && (
+            <div className="map-search-library-action">
+              {mapSearchDisclosure}
+              {mapSearchButton}
+            </div>
+          )}
+          {fallback && (
+            <div className="location-message" role="status">
+              {t("sortFallback")}
+              <button className="icon-button" aria-label={t("close")} onClick={dismissFallback}>
+                <X size={18} />
+              </button>
+            </div>
+          )}
           {places.length > 0 && (
             <nav className="category-chips" aria-label={t("categories")}>
               <button
@@ -346,7 +440,7 @@ export function LibraryView({
                 ))}
             </nav>
           )}
-          {(filter !== "all" || visitFilter !== "all") && (
+          {tagged && (
             <div className="active-filters" role="group" aria-label={t("activeFilters")}>
               {filter !== "all" && (
                 <button
@@ -374,128 +468,108 @@ export function LibraryView({
                   <X size={18} aria-hidden="true" />
                 </button>
               )}
-              {filtered.length > 0 && (
-                <button className="clear-filters" onClick={clearFilters}>
-                  {t(filter !== "all" || visitFilter !== "all" ? "clearFilters" : "clearSearch")}
+              {(
+                [
+                  [
+                    "kind",
+                    extra.kind === "all"
+                      ? ""
+                      : t(extra.kind === "routes" ? "onlyRoutes" : "onlyPlaces"),
+                  ],
+                  [
+                    "photo",
+                    extra.photo === "all"
+                      ? ""
+                      : t(extra.photo === "with" ? "withPhotos" : "withoutPhotos"),
+                  ],
+                  ["collection", extra.collection],
+                  [
+                    "radius",
+                    extra.radius
+                      ? t("radius") +
+                        " " +
+                        formatDistance(extra.radius, prefs.units, prefs.language)
+                      : "",
+                  ],
+                ] as const
+              ).map(([field, label]) =>
+                label ? (
+                  <button
+                    className="active-filter"
+                    key={field}
+                    aria-label={t("removeFilter") + ": " + label}
+                    onClick={() => {
+                      setExtra({ ...extra, [field]: defaultFilters[field] });
+                      onClearMapFocus();
+                    }}
+                  >
+                    <span>{label}</span>
+                    <X size={18} />
+                  </button>
+                ) : null,
+              )}
+              <button className="clear-filters" onClick={clearFilters}>
+                {t("clearFilters")}
+              </button>
+            </div>
+          )}
+          {places.length > 0 && !rendered.length && (hasFilters || view === "gallery") && (
+            <div className="no-results">
+              <h2>
+                {t(
+                  extra.radius && !canSortClosest
+                    ? "nearbyWaiting"
+                    : view === "gallery" && filtered.length
+                      ? "noPhotoPlaces"
+                      : "noResults",
+                )}
+              </h2>
+              {view === "gallery" && !!filtered.length && (
+                <p className="muted small">{t("noPhotoHint")}</p>
+              )}
+              {!tagged && mapSearchQuery && (
+                <button className="button outline" onClick={clearFilters}>
+                  {t("clearSearch")}
                 </button>
               )}
             </div>
           )}
-        </>
-        {!filtered.length && hasFilters && (
-          <div className="no-results">
-            <Search size={30} />
-            <h2>{t("noResults")}</h2>
-            {mapSearchDisclosure}
-            <div className="map-search-empty-actions">
-              <button className="button outline" onClick={clearFilters}>
-                {t(filter !== "all" || visitFilter !== "all" ? "clearFilters" : "clearSearch")}
-              </button>
-              {mapSearchButton}
-            </div>
-          </div>
+        </div>
+        {view === "map" && !places.length && !hasFilters && (
+          <h1 className="empty-map-title">{t("emptyTitle")}</h1>
         )}
-        {view === "map" && workspace && (
-          <Suspense fallback={<p role="status">{t("working")}</p>}>
-            <PlacesMap
-              onBrowse={onBrowse}
-              onDropPin={onDropPin}
-              onMapActionRow={onMapActionRow}
-              emptyPosition={emptyPosition}
-              fullscreen={fullscreen}
-              onFullscreenChange={onFullscreenChange}
-              focusId={mapFocus?.workspace === workspace ? mapFocus.id : null}
-              focusRequest={mapFocus?.workspace === workspace ? mapFocus.request : 0}
-              key={workspace}
-              workspace={workspace}
-              places={filtered}
-              fitKey={`${search}\u0000${filter}\u0000${visitFilter}\u0000${fitRequest}`}
-              selected={selected}
-              onSelect={setSelected}
-              categoryColor={categoryColor}
-              t={t}
-            />
-          </Suspense>
-        )}
-        {!places.length && !hasFilters && (
+        {!split && map}
+        {!places.length && view !== "gallery" && view !== "map" && (
           <div className="empty-state">
             <h1>{t("emptyTitle")}</h1>
             <p>{t("emptyBody")}</p>
             {emptyActions}
           </div>
         )}
-        {view === "list" && filtered.length > 0 && (
-          <div className="place-list">
-            {cards.map(({ place: p, category, color, label, visit, date }) => (
-              <article key={p.id} className={`place-card ${selected === p.id ? "selected" : ""}`}>
-                <button
-                  className="card-main"
-                  aria-current={selected === p.id ? "true" : undefined}
-                  onClick={() => setSelected(p.id)}
-                >
-                  <span className={`place-marker ${color}`}>
-                    {p.kind === "route" ? (
-                      <Route size={24} />
-                    ) : (
-                      <CategoryIcon record={category} size={24} />
-                    )}
-                  </span>
-                  <span className="card-text">
-                    <strong>
-                      {p.value.name}
-                      {visit && visit !== "none" && (
-                        <span
-                          className="card-visit"
-                          role="img"
-                          aria-label={t(visit === "visited" ? "visitVisited" : "visitWant")}
-                        >
-                          {visit === "visited" ? <Check size={15} /> : <Bookmark size={15} />}
-                        </span>
-                      )}
-                    </strong>
-                    <span>
-                      {label}
-                      {p.kind === "route" && (
-                        <span>
-                          {" "}
-                          · {Math.floor(p.value.duration / 60000)} min ·{" "}
-                          {(
-                            p.value.distance / (prefs.units === "imperial" ? 1609.344 : 1000)
-                          ).toFixed(1)}{" "}
-                          {prefs.units === "imperial" ? "mi" : "km"}
-                        </span>
-                      )}
-                      {date && (
-                        <>
-                          <span className="middle-dot">·</span>
-                          <span className="card-date">{date}</span>
-                        </>
-                      )}
-                    </span>
-                  </span>
-                </button>
-                <div className="card-actions">
-                  <button className="card-maps" onClick={() => openMaps(p.value)}>
-                    <MapIcon size={17} />
-                    {t(p.kind === "route" ? "routeStart" : "openMaps")}
-                  </button>
-                  <button
-                    className="icon-button"
-                    aria-label={`${t("edit")}: ${p.value.name}`}
-                    onClick={() => setMenu(p)}
-                  >
-                    <MoreHorizontal size={21} />
-                  </button>
-                </div>
-              </article>
-            ))}
-          </div>
-        )}
-        {filtered.length > 0 && mapSearchQuery && (
-          <div className="map-search-library-action">
-            {mapSearchDisclosure}
-            {mapSearchButton}
-          </div>
+        {view !== "map" && rendered.length > 0 && (
+          <LibraryRows
+            key={signature + sort}
+            {...shared}
+            filtered={rendered}
+            selected={picked?.id ?? selected}
+            select={(id) => {
+              if (split) {
+                if (picked?.id === id) {
+                  setSelected(id);
+
+                  return;
+                }
+                choose(id);
+                onFocus(id);
+              } else {
+                setSelected(id);
+              }
+            }}
+            openMaps={openMaps}
+            setMenu={setMenu}
+            gallery={view === "gallery"}
+            split={split}
+          />
         )}
         {conflicts.length > 0 && (
           <section className="conflict-notice">
@@ -523,7 +597,10 @@ export function LibraryView({
                             : version.value.status === "want"
                               ? "visitWant"
                               : "visitNone",
-                        )
+                        ) +
+                        (version.value.collections?.length
+                          ? " · " + version.value.collections.join(", ")
+                          : "")
                       : version.value.name;
 
                   return (
@@ -561,7 +638,10 @@ export function LibraryView({
           </section>
         )}
       </section>
-      {current && showDetails && <aside className="detail-pane">{renderDetails(current)}</aside>}
+      {split && map}
+      {current && showDetails && !split && renderDetails && (
+        <aside className="detail-pane">{renderDetails(current)}</aside>
+      )}
     </main>
   );
 }

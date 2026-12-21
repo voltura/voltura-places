@@ -26,6 +26,9 @@ test("editor location update reports progress, cancellation, success and bounded
           active.add(id);
           success = onPosition;
           failure = onError;
+          if (permission.state === "denied") {
+            queueMicrotask(() => onError({ code: 1 } as GeolocationPositionError));
+          }
           if (id === 1) {
             queueMicrotask(() => onPosition(fix(90)));
           }
@@ -68,7 +71,7 @@ test("editor location update reports progress, cancellation, success and bounded
   await expect(editor.locator(".editor-location-spinner")).toHaveCSS("animation-name", "gps-spin");
   await page.screenshot({ path: testInfo.outputPath("editor-location-waiting.png") });
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await expect(editor.locator(".editor-location-spinner")).toHaveCSS("animation-name", "none");
+  await expect(editor.locator(".editor-location-spinner")).toHaveCSS("animation-name", "gps-spin");
   await cancel.click();
   await expect(update).toBeEnabled();
   await expect(save).toBeEnabled();

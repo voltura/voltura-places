@@ -12,9 +12,11 @@ import type { Message } from "../foundation/i18n";
 export function InstallPlaces({
   t,
   firstUse = false,
+  afterSave = false,
 }: {
   t: (key: Message) => string;
   firstUse?: boolean;
+  afterSave?: boolean;
 }) {
   const state = useSyncExternalStore(installation.subscribe, installation.getSnapshot);
   if (state.installed) {
@@ -111,6 +113,14 @@ export function InstallPlaces({
       </div>
     </details>
   );
+
+  if (afterSave) {
+    if (platform === "other" && !state.available && !state.pending && !state.failed) {
+      return null;
+    }
+
+    return <div className="preferences-disclosures first-save-install">{disclosure}</div>;
+  }
 
   return firstUse ? (
     <section className="onboarding-step stack" aria-labelledby="onboarding-install-title">

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-skin="forest">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b1915" />
+    <meta name="robots" content="noindex" />
+    <title>Voltura Places · Sample library</title>
+    <style>
+      html {
+        background: #0b1915;
+        color: #eef5ed;
+        font:
+          16px system-ui,
+          sans-serif;
+      }
+      #sample {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 5px 16px;
+        justify-content: center;
+        align-items: center;
+        text-align: center;
+        padding: 6px 12px;
+        background: var(--raised, #19372a);
+        font-size: 0.875rem;
+        line-height: 1.45;
+      }
+      #sample a {
+        font-weight: 600;
+        color: var(--accent, #80e2b0);
+        text-underline-offset: 3px;
+      }
+    </style>
+  </head>
+  <body>
+    <aside id="sample" aria-labelledby="sample-description">
+      <span id="sample-description">Sample library · Changes reset on reload</span
+      ><a href="/">Open your library</a>
+    </aside>
+    <div id="root"></div>
+    <script type="module" src="./sample.mjs"></script>
+  </body>
+</html>

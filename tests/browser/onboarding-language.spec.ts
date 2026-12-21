@@ -39,6 +39,20 @@ for (const [browserLanguage, saved, query, expected] of [
     await expect(
       dialog.getByRole("combobox", { name: expected === "sv" ? "Språk" : "Language", exact: true }),
     ).toHaveValue(expected);
+    const centers = await dialog.locator(".onboarding-language").evaluate((root) =>
+      [...root.querySelectorAll("img,span,svg")].map((node) => {
+        const box = node.getBoundingClientRect();
+
+        return box.top + box.height / 2;
+      }),
+    );
+    expect(centers).toHaveLength(3);
+    const arrow = dialog.locator(".onboarding-language > svg");
+    const close = dialog.locator(".sheet-head button svg");
+    await expect(arrow).toHaveCSS("width", "24px");
+    await expect(close).toHaveCSS("width", "24px");
+    expect(await arrow.getAttribute("stroke-width")).toBe(await close.getAttribute("stroke-width"));
+    expect(Math.max(...centers) - Math.min(...centers)).toBeLessThan(1);
     await expect(dialog.locator(".language-flag")).toHaveAttribute(
       "src",
       `/flags/${expected === "sv" ? "se" : "gb"}.svg`,
@@ -74,7 +88,8 @@ test("language changes preserve expanded help, update the app, and persist witho
   ).toBeVisible();
   await expect(dialog.getByText("I Chrome på Android:", { exact: false })).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("lang", "sv");
-  await expect(page.getByRole("button", { name: "Spara position", exact: true })).toHaveCount(1);
+  await expect(dialog.getByRole("button", { name: "Spara position", exact: true })).toHaveCount(1);
+  await expect(page.locator(".save-here")).toHaveText("Spara position");
   await page.reload();
   await expect(dialog).toHaveAccessibleName("Kom igång");
   await expect(language).toHaveValue("sv");

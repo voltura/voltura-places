@@ -13,6 +13,8 @@ export function syncStatusWarning(status: Message) {
     "syncConflict",
     "retryRefresh",
     "retryUpload",
+    "syncRouteUnavailable",
+    "syncFilesPending",
     "syncPhotoUnavailable",
   ].includes(status);
 }
@@ -30,6 +32,8 @@ export function syncStatusDetail(status: Message): Message | undefined {
     retryRefresh: "syncRetryDetail",
     retryUpload: "syncRetryDetail",
     offline: "syncOfflineDetail",
+    syncFilesPending: "syncFileDetail",
+    syncRouteUnavailable: "syncRouteDetail",
     syncPhotoUnavailable: "syncPhotoDetail",
     syncConflict: "syncConflictDetail",
     pending: "syncPendingDetail",

@@ -1,11 +1,13 @@
 import { clearRouteRecordings } from "./route-recording";
 import { canonicalGeometry, ROUTE_QUOTA } from "../../shared/routes";
 import { loadGeometry } from "./route-geometry";
-import { putGeometry, clearGeometry } from "./route-store";
+import { PHOTO_COUNT, PHOTO_QUOTA } from "../../shared/photos";
+import { putGeometry, clearGeometry, storeValidatedGeometry } from "./route-store";
 import { digest } from "../../shared/digest";
 import type { Workspace, WorkspaceChangeOptions } from "./library-types";
 import {
   enforceCapacity,
+  pruneAttachmentFlights,
   write,
   recordBatch,
   valueKey,
@@ -15,7 +17,8 @@ import {
 } from "./library-records";
 import { entityLimits } from "../../shared/limits";
 import { workspaceIdentity } from "../../shared/families";
-import { visitEntity, visitOwner, visitStatuses } from "../../shared/visits";
+import { collectionsSchema, uniqueCollectionNames } from "../../shared/model";
+import { collectionMemberships, visitEntity, visitOwner, visitStatuses } from "../../shared/visits";
 import { type DBSchema } from "idb";
 import { abortTransaction, localDatabase, openChannel, broadcast } from "./database";
 import {
@@ -192,7 +195,10 @@ export async function changeWorkspace(
     }
     modified = update(w) !== false;
     if (modified) {
-      if (personalVisit && (!Array.isArray(personalVisit) || personalVisit.length)) {
+      if (
+        personalVisit &&
+        (!Array.isArray(personalVisit) || personalVisit.length || options.resetVisits)
+      ) {
         const owner = visitOwner(key);
         const personal = owner === key ? w : ((await store.get(owner)) ?? seed(owner));
         if (
@@ -207,6 +213,8 @@ export async function changeWorkspace(
           personal,
           Array.isArray(personalVisit) ? personalVisit : [personalVisit],
           preservePersonalVisits,
+          !Array.isArray(personalVisit),
+          options.resetVisits,
         );
         const releasePersonal = !!importToken && personal.importLease?.token === importToken;
         if (releasePersonal) {
@@ -219,6 +227,7 @@ export async function changeWorkspace(
         }
       }
       enforceCapacity(w);
+      pruneAttachmentFlights(w);
       await store.put(w);
     }
     if (clearDraftId) {
@@ -244,22 +253,99 @@ export async function changeWorkspace(
   return w;
 }
 
-function applyPersonalVisits(personal: Workspace, visits: Entity[], preserve: boolean) {
-  if (!visits.length) {
+function mergeMemberships(
+  batch: ReturnType<typeof recordBatch>,
+  current: Extract<LocalRecord, { kind: "visit" }>,
+  incoming: string[],
+) {
+  const names = uniqueCollectionNames([...(current.value.collections ?? []), ...incoming]);
+  if (names.length === (current.value.collections?.length ?? 0)) {
+    return false;
+  }
+  const merged = collectionsSchema.safeParse(names);
+  if (!merged.success) {
+    throw new Error("collectionLimit");
+  }
+  batch.write({
+    ...current,
+    value: { ...current.value, collections: merged.data, updatedAt: new Date().toISOString() },
+  });
+
+  return true;
+}
+
+function applyPersonalVisits(
+  personal: Workspace,
+  visits: Entity[],
+  preserve: boolean,
+  statusOnly = false,
+  reset?: WorkspaceChangeOptions["resetVisits"],
+) {
+  if (!visits.length && !reset) {
     return false;
   }
   const batch = recordBatch(personal);
   let changed = false;
+  // A modern snapshot records the absence of personal data too. Clear only
+  // existing preferences for restored IDs in this specific library. Legacy
+  // backups with no visits field carry no instructions for private records.
+  if (reset) {
+    const libraryId = workspaceIdentity(reset.workspace).family;
+    for (const record of personal.records) {
+      if (
+        record.kind !== "visit" ||
+        record.deleted ||
+        record.value.libraryId !== libraryId ||
+        !reset.ids.has(record.value.placeId) ||
+        (record.value.status === "none" && !record.value.collections?.length)
+      ) {
+        continue;
+      }
+      batch.write({
+        ...record,
+        value: {
+          ...record.value,
+          status: "none",
+          collections: [],
+          updatedAt: new Date().toISOString(),
+        },
+      });
+      if (personal.key === "guest") {
+        const source = batch.get(record.value.placeId);
+        if (source && !source.deleted && (source.kind === "place" || source.kind === "route")) {
+          batch.write(source);
+        }
+      }
+      changed = true;
+    }
+  }
   for (const visit of visits) {
     const previous = batch.get(visit.id);
     if (preserve && previous) {
+      if (
+        previous.kind === "visit" &&
+        !previous.deleted &&
+        visit.kind === "visit" &&
+        visit.value.collections
+      ) {
+        changed = mergeMemberships(batch, previous, visit.value.collections) || changed;
+      }
       continue;
+    }
+    if (
+      statusOnly &&
+      previous?.kind === "visit" &&
+      visit.kind === "visit" &&
+      previous.value.collections
+    ) {
+      visit.value.collections = previous.value.collections;
     }
     if (
       previous?.kind === "visit" &&
       !previous.deleted &&
       visit.kind === "visit" &&
-      previous.value.status === visit.value.status
+      previous.value.status === visit.value.status &&
+      sameValue(previous.value.collections ?? [], visit.value.collections ?? [])
     ) {
       continue;
     }
@@ -361,6 +447,9 @@ export async function saveVisit(
       const previous = w.records.find((record) => record.id === entity.id);
       if (previous?.kind === "visit" && !previous.deleted && previous.value.status === status) {
         return false;
+      }
+      if (previous?.kind === "visit" && !previous.deleted && previous.value.collections) {
+        entity.value.collections = previous.value.collections;
       }
       write(w, entity);
       // The guest transfer guards against edits by source generation, including
@@ -577,6 +666,8 @@ export function exportBackup(
       .map((r) => r.id),
   );
 
+  const memberships = collectionMemberships(personalRecords, w.key);
+
   return validateBackup({
     format: "voltura-places",
     version: geometry.length ? 3 : photos?.length ? 2 : 1,
@@ -584,8 +675,16 @@ export function exportBackup(
       ? {
           geometry,
           routes: w.records
-            .filter((r) => r.kind === "route" && !r.deleted)
-            .map((r) => ({ id: r.id, value: r.value })),
+            .filter(
+              (r): r is Extract<LocalRecord, { kind: "route" }> => r.kind === "route" && !r.deleted,
+            )
+            .map((r) => ({
+              id: r.id,
+              value: {
+                ...r.value,
+                categoryId: ids.has(r.value.categoryId) ? r.value.categoryId : "other",
+              },
+            })),
         }
       : {}),
     ...(photos?.length ? { photos } : {}),
@@ -593,7 +692,11 @@ export function exportBackup(
     categories,
     visits: [...visitStatuses(personalRecords, w.key)]
       .filter(([id]) => placeIds.has(id))
-      .map(([placeId, status]) => ({ placeId, status })),
+      .map(([placeId, status]) => ({
+        placeId,
+        status,
+        ...(memberships.has(placeId) ? { collections: memberships.get(placeId) } : {}),
+      })),
     places: w.records
       .filter((r) => r.kind === "place" && !r.deleted)
       .map((r) =>
@@ -627,12 +730,15 @@ export async function importBackup(
   ) {
     throw new Error("invalidImport");
   }
+  const paths = [];
   let geometryBytes = 0;
   for (const attachment of b.geometry ?? []) {
     const checked = await canonicalGeometry(JSON.parse(attachment.data));
     if (checked.id !== attachment.id || !neededGeometry.has(checked.id)) {
       throw new Error("invalidImport");
     }
+    const { id, bytes, canonical } = checked;
+    paths.push({ id, bytes, canonical });
     geometryBytes += checked.bytes;
     if (geometryBytes > ROUTE_QUOTA) {
       throw new Error("routeQuota");
@@ -670,13 +776,29 @@ export async function importBackup(
           [
             v.placeId,
             {
-              original: await visitEntity(key, v.placeId, v.status),
-              copy: await visitEntity(key, placeRemaps.get(v.placeId)!, v.status),
+              original: await visitEntity(
+                key,
+                v.placeId,
+                v.status,
+                v.collections ?? (replace ? [] : undefined),
+              ),
+              copy: await visitEntity(key, placeRemaps.get(v.placeId)!, v.status, v.collections),
             },
           ] as const,
       ),
     ),
   );
+  const resetVisits =
+    replace && b.visits !== undefined
+      ? {
+          workspace: key,
+          ids: new Set(
+            [...b.places, ...(b.routes ?? [])]
+              .filter((item) => !visitImports.has(item.id))
+              .map((item) => item.id),
+          ),
+        }
+      : undefined;
   const personalVisits: Entity[] = [];
   if (!prepared.length && !b.geometry?.length) {
     return changeWorkspace(
@@ -687,7 +809,7 @@ export async function importBackup(
         }
         personalVisits.push(...applyImport(w, b, replace, placeRemaps, visitImports));
       },
-      { isCurrent, personalVisit: personalVisits, preservePersonalVisits: !replace },
+      { isCurrent, personalVisit: personalVisits, preservePersonalVisits: !replace, resetVisits },
     );
   }
   const existingPhotos = await workspacePhotos(key);
@@ -713,6 +835,15 @@ export async function importBackup(
     ids.set(originalId, photo.id);
     stored.push(photo);
   }
+  // The attachment stores are separate databases. Check projected retained
+  // counts and bytes, including reused IDs, before staging a single path.
+  if (
+    stored.length &&
+    (photosById.size > PHOTO_COUNT ||
+      [...photosById.values()].reduce((sum, p) => sum + p.blob.size, 0) > PHOTO_QUOTA)
+  ) {
+    throw new Error("photoQuota");
+  }
   if (!isCurrent()) {
     throw new Error("accountChanged");
   }
@@ -725,7 +856,7 @@ export async function importBackup(
   // Reserve the validated capacity before photo persistence. Other tabs cannot
   // introduce a capacity failure between staging bytes and committing records.
   const owner = visitOwner(key);
-  const reservations = owner !== key && visitImports.size ? [key, owner] : [key];
+  const reservations = owner !== key && (visitImports.size || resetVisits) ? [key, owner] : [key];
   const db = await database();
   const reservation = db.transaction("workspaces", "readwrite");
   try {
@@ -752,7 +883,7 @@ export async function importBackup(
         throw new Error("syncBusy");
       }
       const plannedPersonal = { ...personal };
-      applyPersonalVisits(plannedPersonal, visits, !replace);
+      applyPersonalVisits(plannedPersonal, visits, !replace, false, resetVisits);
       enforceCapacity(plannedPersonal);
       await reservation.store.put({ ...personal, importLease: lease });
     }
@@ -766,9 +897,7 @@ export async function importBackup(
     throw error;
   }
   try {
-    for (const attachment of b.geometry ?? []) {
-      await putGeometry(key, JSON.parse(attachment.data), isCurrent);
-    }
+    await storeValidatedGeometry(key, paths, isCurrent);
     await putPhotos(stored, isCurrent);
 
     return await changeWorkspace(
@@ -783,6 +912,7 @@ export async function importBackup(
       {
         isCurrent,
         importToken: token,
+        resetVisits,
         personalVisit: personalVisits,
         preservePersonalVisits: !replace,
       },
@@ -877,14 +1007,29 @@ function applyImport(
       } else {
         const current = batch.get(personal.id);
         if (
+          !replace &&
+          current?.kind === "visit" &&
+          !current.deleted &&
+          personal.kind === "visit" &&
+          personal.value.collections
+        ) {
+          mergeMemberships(batch, current, personal.value.collections);
+        }
+        if (
           !current ||
           (replace &&
             (current.deleted ||
               current.kind !== "visit" ||
               personal.kind !== "visit" ||
-              current.value.status !== personal.value.status))
+              current.value.status !== personal.value.status ||
+              !sameValue(current.value.collections ?? [], personal.value.collections ?? [])))
         ) {
           batch.write(personal);
+        }
+        // Transfer receipts refer to the guest place generation. Invalidate
+        // an older receipt even if only its imported personal data changed.
+        if (w.key === "guest" && identical && batch.get(personal.id) !== current) {
+          batch.write(entitySchema.parse({ id, kind: e.kind, value }));
         }
       }
     }
@@ -1187,13 +1332,26 @@ export async function reconcileDevicePlaces(
   const transferVisit = (
     batch: ReturnType<typeof recordBatch>,
     statuses: Map<string, VisitStatus>,
+    memberships: Map<string, string[]>,
     sourceId: string,
     destination: string,
   ) => {
     const status = statuses.get(sourceId);
     const entity = visitCandidates.get(destination);
-    if (status && entity?.kind === "visit" && !batch.get(entity.id)) {
-      batch.write({ ...entity, value: { ...entity.value, status } });
+    const previous = entity && batch.get(entity.id);
+    const incoming = memberships.get(sourceId);
+    if (incoming && previous?.kind === "visit" && !previous.deleted) {
+      mergeMemberships(batch, previous, incoming);
+    }
+    if (status && entity?.kind === "visit" && !previous) {
+      batch.write({
+        ...entity,
+        value: {
+          ...entity.value,
+          status,
+          ...(memberships.has(sourceId) ? { collections: memberships.get(sourceId) } : {}),
+        },
+      });
     }
   };
 
@@ -1328,12 +1486,13 @@ export async function reconcileDevicePlaces(
     }
     batch.commit();
     const currentVisits = visitStatuses(currentGuest.records, "guest");
+    const memberships = collectionMemberships(currentGuest.records, "guest");
     const personalBatch = recordBatch(w);
     if (decision !== "skip") {
       for (const r of source) {
         const destination = w.guestPlaces[r.id];
         if (destination) {
-          transferVisit(personalBatch, currentVisits, r.id, destination);
+          transferVisit(personalBatch, currentVisits, memberships, r.id, destination);
         }
       }
     }
@@ -1502,6 +1661,7 @@ export async function prepareMutation(
   key: string,
   isCurrent = () => true,
   retrySnapshotLimit = true,
+  skipMutations?: ReadonlySet<string>,
 ) {
   let flight: Workspace["flight"];
   await changeWorkspace(
@@ -1517,17 +1677,24 @@ export async function prepareMutation(
       }
       const deferred = w.deferredFlights ?? [];
       const blockedIndex = deferred.findIndex((f) => f.snapshotBlocked);
-      const deferredIds =
-        blockedIndex >= 0 ? new Set(deferred.map((f) => f.mutation.entity.id)) : null;
+      const deferredIds = new Set(deferred.map((f) => f.mutation.entity.id));
 
       const eligible = (r: LocalRecord) =>
-        r.dirty && !r.conflict && (!deferredIds || (r.revision > 0 && !deferredIds.has(r.id)));
+        r.dirty &&
+        !r.conflict &&
+        // A deletion can supersede an uncommitted add at live capacity.
+        (!deferredIds.has(r.id) || (blockedIndex < 0 && r.deleted)) &&
+        (blockedIndex < 0 || r.revision > 0);
 
       const r = w.records.find((r) => r.deleted && eligible(r)) ?? w.records.find(eligible);
       // A history ceiling blocks new identities permanently while the account
       // stays full. Known-revision updates/tombstones can still commit. Never
       // manufacture a second request for an identity with a durable flight.
-      let next = deferred.findIndex((f) => blockedIndex < 0 || f.mutation.baseRevision > 0);
+      let next = deferred.findIndex(
+        (f) =>
+          !skipMutations?.has(f.mutation.mutationId) &&
+          (blockedIndex < 0 || f.mutation.baseRevision > 0),
+      );
       if (next < 0 && !r && retrySnapshotLimit) {
         next = blockedIndex;
       }
@@ -1561,6 +1728,13 @@ export const deferCapacityFlight = (
   mutationId: string,
   isCurrent = () => true,
   snapshotBlocked = false,
+) => deferFlight(key, mutationId, snapshotBlocked ? "snapshot" : "capacity", isCurrent);
+
+export const deferFlight = (
+  key: string,
+  mutationId: string,
+  reason: "snapshot" | "capacity" | "attachment",
+  isCurrent: () => boolean,
 ) =>
   changeWorkspace(
     key,
@@ -1568,11 +1742,17 @@ export const deferCapacityFlight = (
       if (w.flight?.mutation.mutationId !== mutationId) {
         return false;
       }
-      if (!snapshotBlocked && !w.records.some((r) => r.dirty && r.deleted && !r.conflict)) {
+      if (reason === "capacity" && !w.records.some((r) => r.dirty && r.deleted && !r.conflict)) {
         return false;
       }
       w.deferredFlights ??= [];
-      w.deferredFlights.push(snapshotBlocked ? { ...w.flight, snapshotBlocked: true } : w.flight);
+      w.deferredFlights.push(
+        reason === "snapshot"
+          ? { ...w.flight, snapshotBlocked: true }
+          : reason === "attachment"
+            ? { ...w.flight, attachmentBlocked: true }
+            : w.flight,
+      );
       delete w.flight;
     },
     { isCurrent },

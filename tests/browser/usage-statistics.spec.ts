@@ -133,7 +133,7 @@ test("public usage failure leaves code statistics available", async ({ page }) =
   await expect(page.getByText("Source lines", { exact: true })).toBeVisible();
 });
 
-test("pending usage shows compact skeletons and respects reduced motion", async ({ page }) => {
+test("pending usage keeps compact loading indicators animated", async ({ page }) => {
   let release!: () => void;
   const gate = new Promise<void>((resolve) => {
     release = resolve;
@@ -151,7 +151,7 @@ test("pending usage shows compact skeletons and respects reduced motion", async 
       .locator(".stat-skeleton")
       .first()
       .evaluate((el) => getComputedStyle(el).animationName),
-  ).toBe("none");
+  ).toBe("stat-pulse");
   release();
   await expect(page.locator('[data-metric="activeNow"]')).toHaveText("Unavailable");
   await expect(page.locator("[data-usage]")).toHaveAttribute("aria-busy", "false");

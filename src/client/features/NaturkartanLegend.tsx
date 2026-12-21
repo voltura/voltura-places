@@ -66,6 +66,7 @@ export function NaturkartanLegend({ t }: { t: (key: Message) => string }) {
             ))}
           </ul>
           <a
+            className="text-link link-highlight"
             href="https://www.lantmateriet.se/globalassets/geodata/geodatatjanster/tf_twk.pdf"
             target="_blank"
             rel="noopener noreferrer"

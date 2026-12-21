@@ -167,10 +167,13 @@ export function SharingDialogs({
                 {t("shareLink")}
               </button>
               {sharePlace.kind === "route" ? (
-                <details className="muted small">
-                  <summary>{t("routeShareSummary")}</summary>
-                  <p>{t("routeShareNotice")}</p>
-                </details>
+                <>
+                  <details className="muted small">
+                    <summary>{t("routeShareSummary")}</summary>
+                    <p>{t("routeShareNotice")}</p>
+                  </details>
+                  <p className="small muted">{t("routeCopyNotice")}</p>
+                </>
               ) : (
                 <p className="muted">{t("shareNotice")}</p>
               )}

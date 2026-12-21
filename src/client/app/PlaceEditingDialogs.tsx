@@ -14,6 +14,7 @@ export function PlaceEditingDialogs({
   editing,
   scope,
   canWrite,
+  destination,
   categories,
   places,
   categoryLabel,
@@ -28,6 +29,7 @@ export function PlaceEditingDialogs({
   editing: PlaceEditing;
   scope: string;
   canWrite: boolean;
+  destination: string;
   categories: LocalRecord[];
   places: PlaceRecord[];
   categoryLabel: (r: LocalRecord) => string;
@@ -60,6 +62,7 @@ export function PlaceEditingDialogs({
     <>
       {editor && (
         <Editor
+          destination={destination}
           key={`${scope}-${editor.entity?.id ?? editor.draftId ?? "new"}`}
           entity={editor.entity}
           initialPlace={editor.initialPlace}

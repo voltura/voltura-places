@@ -64,7 +64,7 @@ test("updating the app restores an edited map-search place", async ({ page }) =>
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
   await page.reload();
   await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
-  await page.getByRole("textbox", { name: "Search places" }).fill("Slåboda");
+  await page.getByRole("textbox", { name: "Find a place in Sweden" }).fill("Slåboda");
   await page.getByRole("button", { name: "Map search", exact: true }).click();
   const search = page.getByRole("dialog", { name: "Map search", exact: true });
   await search

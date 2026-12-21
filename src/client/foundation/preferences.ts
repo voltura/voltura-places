@@ -10,6 +10,7 @@ export type Preferences = {
   mapBackground: "osm" | "naturkartan";
   lastCategory: string;
   reviewGps: boolean;
+  compactRows?: boolean;
   autoHideControls: boolean;
   units: DistanceUnits;
   recordingInterval: 5 | 10 | 30;
@@ -55,11 +56,25 @@ export function parsePreferences(
         ? v.lastCategory
         : "other",
     reviewGps: v.reviewGps === true,
+    ...(v.compactRows === true ? { compactRows: true } : {}),
     autoHideControls: v.autoHideControls === true,
     recordingInterval:
       v.recordingInterval === 5 || v.recordingInterval === 30 ? v.recordingInterval : 10,
     units: v.units === "imperial" ? "imperial" : "metric",
   };
+}
+
+// On leaving a linked sample, a returning user should keep the language
+// already saved in this browser. A new visitor can continue in the tour language.
+export function sampleReturnUrl(language: Language) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(preferencesKey) ?? "null")?.language;
+    if (saved === "sv" || saved === "en") {
+      return "/";
+    }
+  } catch {}
+
+  return "/?lang=" + language;
 }
 
 export function loadPreferences(fallback?: Preferences): Preferences {

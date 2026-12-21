@@ -144,7 +144,11 @@ test("backup actions adapt and the section selector uses the app theme", async (
   expect(first.width).toBeCloseTo(second.width);
   expect(second.x - first.x - first.width).toBeCloseTo(12);
   expect(first.y).toBe(second.y);
-  await expect(page.getByText("Backup files are not encrypted.", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText(
+      /Backup files are not encrypted\. Even group backups include your private visit statuses and collection names\./,
+    ),
+  ).toBeVisible();
   await expect(page.getByRole("button", { name: "Protect local data", exact: true })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 640 });
   await expect(selector).toBeVisible();
@@ -250,8 +254,15 @@ test("Preferences switch, disclosures and footer stay usable with enlarged text"
     expect(await row.evaluate((el) => el.parentElement!.hasAttribute("open"))).toBe(false);
     expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(48);
   }
+  const sample = page
+    .locator(".preferences-disclosures")
+    .getByRole("link", { name: "Explore sample places" });
+  await expect(sample).toHaveAttribute("href", "/?sample=1&lang=en");
+  await expect(sample).not.toHaveAttribute("target", "_blank");
+  expect((await sample.boundingBox())!.height).toBeGreaterThanOrEqual(48);
   const footer = page.locator(".preferences-footer");
   await footer.scrollIntoViewIfNeeded();
+  await expect(footer.getByRole("link")).toHaveCount(2);
   for (const link of await footer.getByRole("link").all()) {
     expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(48);
     await expect(link).toHaveAttribute("target", "_blank");

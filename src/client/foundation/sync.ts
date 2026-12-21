@@ -1,4 +1,4 @@
-import { loadGeometry, uploadGeometry } from "./route-geometry";
+import { syncAttachments, type AttachmentIssues } from "./sync-attachments";
 
 export type SyncStatus =
   | "localOnly"
@@ -8,7 +8,9 @@ export type SyncStatus =
   | "savedPending"
   | "retryRefresh"
   | "retryUpload"
+  | "syncFilesPending"
   | "syncPhotoUnavailable"
+  | "syncRouteUnavailable"
   | "syncConflict"
   | "actionRequired"
   | "syncSignIn"
@@ -27,14 +29,13 @@ import { workspaceHeaders } from "../../shared/families";
 import { recordSchema, snapshotSchema } from "../../shared/model";
 import {
   deferCapacityFlight,
+  deferFlight,
   acknowledge,
   mergeSnapshot,
   prepareMutation,
   readWorkspace,
 } from "./library";
 import { z } from "zod";
-import { uploadPhoto, loadPhoto } from "./photos";
-import { workspacePhotoIds } from "./photo-store";
 
 const mutationResultSchema = z.object({
   accountId: z.string(),
@@ -124,6 +125,9 @@ export function syncFailureStatus(error: unknown): SyncStatus {
     return "syncStorageFailed";
   }
   if (error instanceof Error) {
+    if (error.message === "routeQuota" || error.message === "photoQuota") {
+      return "syncStorageFailed";
+    }
     if (error.message === "accountChanged") {
       return "syncSignIn";
     }
@@ -144,18 +148,20 @@ export function syncFailureStatus(error: unknown): SyncStatus {
   return temporarySyncFailure(error) ? "retryRefresh" : "actionRequired";
 }
 
+type StatusListener = (status: SyncStatus, issues?: AttachmentIssues) => void;
+
 const running = new Map<string, Promise<void>>();
 const requestedAgain = new Map<
   string,
   {
-    onStatus: (status: SyncStatus) => void;
+    onStatus: StatusListener;
     isCurrent: () => boolean;
   }[]
 >();
 
 export async function synchronizeAndWait(
   account: string,
-  onStatus: (status: SyncStatus) => void,
+  onStatus: StatusListener,
   isCurrent = () => true,
 ) {
   let previous;
@@ -170,7 +176,7 @@ export async function synchronizeAndWait(
 
 export async function synchronize(
   account: string,
-  onStatus: (s: SyncStatus) => void,
+  onStatus: StatusListener,
   isCurrent: () => boolean = () => true,
 ) {
   if (!isCurrent()) {
@@ -212,23 +218,25 @@ export async function synchronize(
       // Persist exact request bodies before network access. A lost response retries the same ID/body.
       let repairedPhotoFlight: string | undefined;
       let retrySnapshotLimit = true;
+      const attachments = syncAttachments(account, isCurrent);
+      const deferred = new Set<string>();
+
+      const deferAttachment = async (id: string) => {
+        await deferFlight(account, id, "attachment", isCurrent);
+        deferred.add(id);
+      };
+
       for (let i = 0; i < syncLimits.mutationBatch; i++) {
         if (!isCurrent()) {
           return;
         }
-        const flight = await prepareMutation(account, isCurrent, retrySnapshotLimit);
+        const flight = await prepareMutation(account, isCurrent, retrySnapshotLimit, deferred);
         if (!flight) {
           break;
         }
-        if (!flight.mutation.deleted && flight.mutation.entity.kind === "route") {
-          await uploadGeometry(account, flight.mutation.entity.value.geometryId, isCurrent);
-        }
-        if (
-          !flight.mutation.deleted &&
-          (flight.mutation.entity.kind === "place" || flight.mutation.entity.kind === "route") &&
-          flight.mutation.entity.value.photoId
-        ) {
-          await uploadPhoto(account, flight.mutation.entity.value.photoId, isCurrent);
+        if (!(await attachments.upload(flight.mutation))) {
+          await deferAttachment(flight.mutation.mutationId);
+          continue;
         }
         if (!isCurrent()) {
           return;
@@ -245,6 +253,7 @@ export async function synchronize(
             ...workspaceHeaders(account),
             "X-Places-Photos": "1",
             "X-Places-Routes": "1",
+            "X-Places-Collections": "1",
           },
           body: JSON.stringify(flight.mutation),
         });
@@ -267,7 +276,9 @@ export async function synchronize(
           repairedPhotoFlight !== flight.mutation.mutationId
         ) {
           repairedPhotoFlight = flight.mutation.mutationId;
-          await uploadPhoto(account, flight.mutation.entity.value.photoId, isCurrent, true);
+          if (!(await attachments.upload(flight.mutation, true))) {
+            await deferAttachment(flight.mutation.mutationId);
+          }
           continue;
         }
         if (
@@ -301,15 +312,26 @@ export async function synchronize(
         }
         if (response.ok) {
           const submitted = flight.mutation.entity;
-          // Compatibility writes without a photo field preserve the existing
-          // cloud attachment on an update; every other value must match.
-          const expected =
-            submitted.kind === "place" &&
-            remote.kind === "place" &&
-            flight.mutation.baseRevision > 0 &&
-            submitted.value.photoId === undefined
-              ? { ...submitted.value, photoId: remote.value.photoId }
-              : submitted.value;
+          // Compatibility edits can omit a field they have never seen. A
+          // replay may now return it, but explicitly submitted values must
+          // still match the immutable receipt exactly.
+          let expected = submitted.value;
+          if (flight.mutation.baseRevision > 0) {
+            if (
+              submitted.kind === "place" &&
+              remote.kind === "place" &&
+              submitted.value.photoId === undefined
+            ) {
+              expected = { ...submitted.value, photoId: remote.value.photoId };
+            }
+            if (
+              submitted.kind === "visit" &&
+              remote.kind === "visit" &&
+              submitted.value.collections === undefined
+            ) {
+              expected = { ...submitted.value, collections: remote.value.collections };
+            }
+          }
           if (!sameValue(expected, remote.value)) {
             throw new Error("invalidResponse");
           }
@@ -333,58 +355,7 @@ export async function synchronize(
         throw new Error("accountChanged");
       }
       const w = await mergeSnapshot(account, snapshot.records, isCurrent);
-      for (const record of w.records) {
-        for (const candidate of [record, record.conflict]) {
-          if (candidate?.kind === "route" && !candidate.deleted) {
-            await loadGeometry(account, candidate.value.geometryId, isCurrent);
-          }
-        }
-      }
-      const photoIds = new Set<string>();
-      for (const r of w.records) {
-        if ((r.kind === "place" || r.kind === "route") && !r.deleted && r.value.photoId) {
-          photoIds.add(r.value.photoId);
-        }
-        const conflict = r.conflict;
-        if (
-          (conflict?.kind === "place" || conflict?.kind === "route") &&
-          !conflict.deleted &&
-          conflict.value.photoId
-        ) {
-          photoIds.add(conflict.value.photoId);
-        }
-      }
-      const cachedPhotos = photoIds.size ? await workspacePhotoIds(account) : new Set<string>();
-      let missingPhoto = false;
-      let lastPhotoHadServerError = false;
-      for (const id of photoIds) {
-        if (!isCurrent()) {
-          return;
-        }
-        if (cachedPhotos.has(id)) {
-          continue;
-        }
-        try {
-          await loadPhoto(account, id, isCurrent);
-          lastPhotoHadServerError = false;
-        } catch (error) {
-          if (!isCurrent()) {
-            return;
-          }
-          // A single unavailable attachment must not block healthy photos.
-          // Consecutive server errors indicate an outage; throttling stops immediately.
-          const serverError = error instanceof ApiError && error.status >= 500;
-          if (
-            !navigator.onLine ||
-            (temporarySyncFailure(error) && (!serverError || lastPhotoHadServerError)) ||
-            (error instanceof ApiError && [401, 403, 409].includes(error.status))
-          ) {
-            throw error;
-          }
-          lastPhotoHadServerError = serverError;
-          missingPhoto = true;
-        }
-      }
+      const issues = await attachments.recover(w.records);
       if (!isCurrent()) {
         return;
       }
@@ -392,17 +363,27 @@ export async function synchronize(
       if (!isCurrent()) {
         return;
       }
-      onStatus(
-        latest.records.some((r) => r.conflict)
-          ? "syncConflict"
-          : latest.deferredFlights?.some((flight) => flight.snapshotBlocked)
-            ? "syncHistoryFull"
-            : missingPhoto
-              ? "syncPhotoUnavailable"
-              : latest.records.some((r) => r.dirty)
-                ? "savedPending"
-                : "synced",
-      );
+      let result: SyncStatus = latest.records.some((r) => r.dirty) ? "savedPending" : "synced";
+      if (latest.records.some((r) => r.conflict)) {
+        result = "syncConflict";
+      } else if (latest.deferredFlights?.some((f) => f.snapshotBlocked)) {
+        result = "syncHistoryFull";
+      } else if (issues?.routeQuota || issues?.photoQuota) {
+        result = "syncLimitReached";
+      } else if (issues && attachments.retryUpload) {
+        result = "retryUpload";
+      } else if (issues?.routes && issues.photos) {
+        result = "syncFilesPending";
+      } else if (issues?.routes) {
+        result = "syncRouteUnavailable";
+      } else if (issues?.photos) {
+        result = "syncPhotoUnavailable";
+      }
+      if (issues) {
+        onStatus(result, issues);
+      } else {
+        onStatus(result);
+      }
     } catch (error) {
       if (!isCurrent()) {
         return;

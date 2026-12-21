@@ -3,6 +3,7 @@ import { abortTransaction, broadcast, localDatabase, openChannel } from "./datab
 import { workspaceIdentity } from "../../shared/families";
 import {
   PHOTO_BYTES,
+  PHOTO_COUNT,
   PHOTO_QUOTA,
   jpegDimensions,
   photoHash,
@@ -182,7 +183,7 @@ async function persistPhotos(
       }
       const next = remap ? { ...photo, id, workspace, uploaded: false } : photo;
       total += photo.blob.size;
-      if (indexed.size >= 1000 || total > PHOTO_QUOTA) {
+      if (indexed.size >= PHOTO_COUNT || total > PHOTO_QUOTA) {
         throw new Error("photoQuota");
       }
       await tx.store.add(next);

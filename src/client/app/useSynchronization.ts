@@ -5,6 +5,7 @@ import {
   syncFailureStatus,
   type SyncStatus,
 } from "../foundation/sync";
+import { combinedIssues, type AttachmentIssues } from "../foundation/sync-attachments";
 import { visitOwner } from "../../shared/visits";
 import type { Session } from "./useSession";
 import type { WorkspaceController } from "./useWorkspace";
@@ -21,6 +22,8 @@ export function combineSyncStatus(library: SyncStatus, personal: SyncStatus): Sy
     "syncStorageFailed",
     "offline",
     "retryUpload",
+    "syncFilesPending",
+    "syncRouteUnavailable",
     "syncPhotoUnavailable",
     "retryRefresh",
     "savedPending",
@@ -44,8 +47,10 @@ export function useSynchronization(
   const { scope, refresh, canWrite, canWriteNow } = workspace;
   const discardStaleIdentity = useEffectEvent(session.discardStaleIdentity);
   const [status, updateStatus] = useState<SyncStatus>(operations.account ? "pending" : "localOnly");
+  const [issues, setIssues] = useState<AttachmentIssues>();
   const latestStatus = useRef(status);
-  const setStatus = useCallback((next: SyncStatus) => {
+  const setStatus = useCallback((next: SyncStatus, report?: AttachmentIssues) => {
+    setIssues(report);
     latestStatus.current = next;
     updateStatus(next);
   }, []);
@@ -85,15 +90,17 @@ export function useSynchronization(
         do {
           pass.changed = false;
           const owner = visitOwner(key);
+          let libraryIssues: AttachmentIssues | undefined;
           let libraryStatus: SyncStatus = "syncGroupLocalOnly";
           pass.writable = canWriteNow();
           if (pass.writable) {
             await synchronizeAndWait(
               key,
-              (result) => {
+              (result, report) => {
+                libraryIssues = report;
                 libraryStatus = result;
                 if (pass.isCurrent()) {
-                  setStatus(owner === key ? result : combineSyncStatus(result, "syncing"));
+                  setStatus(owner === key ? result : combineSyncStatus(result, "syncing"), report);
                 }
               },
               pass.isCurrent,
@@ -107,9 +114,12 @@ export function useSynchronization(
           if (owner !== key) {
             await synchronizeAndWait(
               owner,
-              (result) => {
+              (result, report) => {
                 if (pass.isCurrent()) {
-                  setStatus(combineSyncStatus(libraryStatus, result));
+                  setStatus(
+                    combineSyncStatus(libraryStatus, result),
+                    combinedIssues(libraryIssues, report),
+                  );
                 }
               },
               pass.isCurrent,
@@ -236,5 +246,5 @@ export function useSynchronization(
     return operation.isCurrent() ? latestStatus.current : undefined;
   };
 
-  return { status, setStatus, sync, refreshAccount: refreshIdentity, manualSync };
+  return { status, issues, setStatus, sync, refreshAccount: refreshIdentity, manualSync };
 }

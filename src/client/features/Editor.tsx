@@ -54,6 +54,7 @@ export function Editor({
   onDiscardPlace,
   onDelete,
   workspace,
+  destination,
   fresh = false,
   draftId,
   updateReady = false,
@@ -71,6 +72,7 @@ export function Editor({
   onDiscardPlace: (id: string) => Promise<void>;
   onDelete?: () => void;
   workspace: string;
+  destination?: string;
   reviewGps: boolean;
   units: DistanceUnits;
   fresh?: boolean;
@@ -407,6 +409,7 @@ export function Editor({
                   : t("manual")
         }
         className="editor-sheet"
+        subtitle={destination}
         onClose={dismiss}
         closeLabel={t("close")}
         footer={

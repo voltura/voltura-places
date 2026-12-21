@@ -59,12 +59,20 @@ for (const [name, userAgent, platform, step] of identities) {
     await expect(dialog.getByText(note)).toBeVisible();
     const steps = dialog.locator(".onboarding-step");
     await expect(steps).toHaveCount(2);
-    await expect(dialog.locator(".onboarding-step-number")).toHaveCount(2);
-    await expect(dialog.locator(".onboarding-step-number").first()).toBeVisible();
-    await expect(dialog.locator(".onboarding-step-number").last()).toBeVisible();
+    await expect(dialog.locator(".start-actions button")).toHaveText([
+      "Save position",
+      "Drop pin",
+      "Track route",
+    ]);
     await expect(
-      steps.nth(0).getByRole("heading", { name: "Install Places", exact: true }),
+      steps.nth(0).getByRole("button", { name: "Continue without an account", exact: true }),
     ).toBeVisible();
+    await expect(
+      steps.nth(1).getByRole("heading", { name: "Install Places", exact: true }),
+    ).toBeVisible();
+    expect(
+      await dialog.locator(".start-actions").evaluate((el) => el.getBoundingClientRect().bottom),
+    ).toBeLessThanOrEqual((await steps.first().boundingBox())!.y);
     const account = dialog.getByRole("region", { name: "Choose how to continue", exact: true });
     await expect(
       account.getByRole("button", { name: "Sign in or create account", exact: true }),

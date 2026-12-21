@@ -29,7 +29,8 @@ const results = [
 
 test.use({ serviceWorkers: "block" });
 
-const searchLibrary = (page: Page) => page.getByRole("textbox", { name: "Search places" });
+const searchLibrary = (page: Page) =>
+  page.getByRole("textbox", { name: /^(Find a place in Sweden|Search places)$/ });
 
 const openSearch = (page: Page) => page.getByRole("button", { name: "Map search", exact: true });
 
@@ -48,7 +49,8 @@ test("empty library search preserves the Map view, selects pins and saves only o
   await expect(openSearch(page)).toHaveCount(0);
   await page.getByRole("button", { name: "Map", exact: true }).click();
   await searchLibrary(page).fill(" Slåboda ");
-  await expect(page.getByText("No matching places", { exact: true })).toBeVisible();
+  await expect(page.getByText("No matching places", { exact: true })).toHaveCount(0);
+  await expect(page.locator(".library-map .places-map")).toBeVisible();
   const disclosure = "Map search sends your query to Lantmäteriet.";
   await expect(page.getByText(disclosure, { exact: true })).toBeVisible();
   await expect(openSearch(page)).toHaveAccessibleDescription(disclosure);
@@ -93,9 +95,9 @@ test("empty library search preserves the Map view, selects pins and saves only o
   await expect(openSearch(page)).toBeVisible();
   await expect(openSearch(page)).toHaveAccessibleDescription(disclosure);
   await expect(
-    page.locator(".place-list + .map-search-library-action").getByRole("button"),
+    page.locator(".search-row + .map-search-library-action").getByRole("button"),
   ).toHaveText("Map search");
-  await page.screenshot({ path: testInfo.outputPath("map-search-below-local-results.png") });
+  await page.screenshot({ path: testInfo.outputPath("map-search-above-local-results.png") });
   expect(calls).toBe(2);
   await openSearch(page).click();
   await expect(row).toBeVisible();

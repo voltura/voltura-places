@@ -65,6 +65,14 @@ export function BackupDialogs({
           canWrite={canWrite}
           captureOperation={() => workspaceController.beginWrite().isCurrent}
           backup={backup}
+          records={workspaceController.workspace?.records ?? []}
+          target={
+            scope === "guest"
+              ? t("deviceLibrary")
+              : workspaceController.selectedFamily
+                ? (workspaceController.selectedGroup?.name ?? t("familyLibrary"))
+                : t("privateLibrary")
+          }
           workspace={scope}
           t={t}
           onClose={() => setBackup(null)}

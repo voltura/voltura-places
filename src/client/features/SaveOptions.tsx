@@ -80,6 +80,8 @@ export function SaveOptions({
     >
       <button
         ref={trigger}
+        data-tooltip={open ? "" : t("saveOptionsHint")}
+        aria-description={t("saveOptionsHint")}
         className="save-options-trigger"
         aria-label={t("saveOptions")}
         aria-expanded={open}
@@ -93,7 +95,9 @@ export function SaveOptions({
           }
         }}
       >
-        <ChevronDown size={20} aria-hidden="true" />
+        <FilePenLine size={18} aria-hidden="true" />
+        <Route size={18} aria-hidden="true" />
+        <ChevronDown size={18} aria-hidden="true" />
       </button>
       {open && (
         <div

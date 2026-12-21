@@ -216,6 +216,9 @@ test("revoking group access closes its editor and rejoining restores its draft",
     }),
   );
   await page.goto("/");
+  // Wait for the intended writable destination. Changing workspaces closes Save options.
+  await expect(page.locator(".save-destination")).toHaveText("Save to " + group.name);
+  await expect(page.locator("#account-sync-status")).toHaveText("Synced");
   await chooseSaveOption(page, "details");
   const name = page.getByRole("dialog").getByRole("textbox", { name: "Name", exact: true });
   await name.fill("Retained draft");
@@ -284,6 +287,9 @@ test("unrelated workspace notifications skip library reads while legacy broadcas
     };
 
     try {
+      // Finish the initial guest/account reads before measuring notifications.
+      await settle();
+      reads = 0;
       window.dispatchEvent(
         new CustomEvent("places-library", { detail: { workspaces: ["other-library"] } }),
       );

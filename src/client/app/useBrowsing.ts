@@ -1,3 +1,4 @@
+import { defaultFilters, type LibraryFilters } from "../foundation/library-selectors";
 import { useEffect, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import { mapURL, directionsURL, type Place, type MapAction } from "../../shared/model";
@@ -15,9 +16,32 @@ export function useBrowsing(
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
   const [visitFilter, setVisitFilter] = useState("all");
-  const [sort, setSort] = useState("newest");
+  const [extra, setExtra] = useState<LibraryFilters>(defaultFilters);
+  const [fallback, setFallback] = useState(false);
+  const [sort, changeSort] = useState("newest");
+
+  const setSort = (next: string) => {
+    setFallback(false);
+    changeSort(next);
+  };
+
   const [selected, setSelected] = useState<string | null>(null);
-  const [libraryView, setLibraryView] = useState<"list" | "map">("list");
+  const [libraryView, setLibraryView] = useState<"list" | "map" | "split" | "gallery">("list");
+  const [wide, setWide] = useState(() => matchMedia("(min-width:1000px)").matches);
+  useEffect(() => {
+    const query = matchMedia("(min-width:1000px)");
+
+    const update = () => {
+      setWide(query.matches);
+      if (!query.matches) {
+        setLibraryView((v) => (v === "split" ? "list" : v));
+      }
+    };
+
+    query.addEventListener("change", update);
+
+    return () => query.removeEventListener("change", update);
+  }, []);
   const [fullscreenDetails, setFullscreenDetails] = useState(false);
   const [fullscreenScope, setFullscreenScope] = useState<string | null>(null);
   const [mapFocus, setMapFocus] = useState<{
@@ -27,7 +51,8 @@ export function useBrowsing(
   } | null>(null);
   useEffect(() => {
     if (!hasPosition && sort === "closest") {
-      setSort("newest");
+      changeSort("newest");
+      setFallback(true);
     }
   }, [hasPosition, sort]);
   useEffect(() => setFullscreenScope(null), [scope, libraryView]);
@@ -37,6 +62,8 @@ export function useBrowsing(
     setSearch("");
     setFilter("all");
     setVisitFilter("all");
+    setExtra(defaultFilters);
+    setFallback(false);
     setSelected(null);
     setMapFocus(null);
     setFullscreenScope(null);
@@ -76,6 +103,11 @@ export function useBrowsing(
     setFilter,
     visitFilter,
     setVisitFilter,
+    extra,
+    setExtra,
+    wide,
+    fallback,
+    setFallback,
     sort,
     setSort,
     selected,

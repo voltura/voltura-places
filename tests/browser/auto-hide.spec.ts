@@ -89,12 +89,13 @@ for (const engine of [chromium, webkit]) {
           return Math.abs(element.getBoundingClientRect().right - edge);
         });
         expect(rightAlignment).toBeLessThanOrEqual(1);
-        await expect(page.locator(".app-header")).toHaveCSS("position", "static");
+        // The header and its decorative background scroll together with the page.
+        await expect(page.locator(".app-header")).not.toBeInViewport();
         await expect(page.locator(".save-dock")).toHaveCSS("opacity", "0");
         const transition = await page
           .locator(".save-dock")
           .evaluate((element) => getComputedStyle(element).transitionDuration);
-        expect(transition.includes("0.2s")).toBe(desktop);
+        expect(transition).toContain("0.2s");
         await expect(page.locator(".save-dock")).toHaveAttribute("inert", "");
         await expect(page.locator(".app-header")).not.toHaveAttribute("inert");
         await expect(page.getByRole("button", { name: "Save position", exact: true })).toHaveCount(

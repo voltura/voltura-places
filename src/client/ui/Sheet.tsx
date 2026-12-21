@@ -141,6 +141,7 @@ export function Sheet({
       }}
     >
       <div className="sheet-head">
+        <span className="terrain" aria-hidden="true" />
         <div className={headerActions ? "sheet-heading-actions" : undefined}>
           <div>
             <h2>{title}</h2>

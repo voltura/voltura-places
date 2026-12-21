@@ -56,18 +56,18 @@ test("background map updates preserve pin focus and update its label and colour"
   const second = place("second", "Second fixture", 35, 60);
   await write([...records, first, second]);
   await page.getByRole("button", { name: "Map", exact: true }).click();
-  const pin = page.locator('.places-map-pin[title="First fixture"]');
+  const pin = page.locator('.places-map-pin[aria-label="First fixture"]');
   await expect(pin).toBeVisible();
   await pin.focus();
   await expect(pin).toBeFocused();
   const third = place("third", "Third fixture", 0, 0);
   await write([...records, first, second, third]);
-  await expect(page.locator('.places-map-pin[title="Third fixture"]')).toBeVisible();
+  await expect(page.locator('.places-map-pin[aria-label="Third fixture"]')).toBeVisible();
   await expect(pin).toBeFocused();
   first.value.name = "Updated fixture";
   first.value.categoryId = "parking";
   await write([...records, first, second, third]);
-  const updated = page.locator('.places-map-pin[title="Updated fixture"]');
+  const updated = page.locator('.places-map-pin[aria-label="Updated fixture"]');
   await expect(updated).toBeFocused();
   await expect(updated.locator(".places-map-dot")).toHaveClass(/blue/);
   await write([...records, first, second, third, place("fourth", "Fourth fixture", 0, 0)]);
@@ -93,7 +93,7 @@ test("background map updates preserve pin focus and update its label and colour"
   first.value.latitude = -35;
   first.value.longitude = -60;
   await write([...records, first, third, fourth]);
-  await expect(page.locator('.places-map-pin[title="Second fixture"]')).toHaveCount(0);
+  await expect(page.locator('.places-map-pin[aria-label="Second fixture"]')).toHaveCount(0);
   await expect(updated).toBeVisible();
   await expect(
     page.locator('.places-map-cluster span[aria-label="2 platser på kartan"]'),

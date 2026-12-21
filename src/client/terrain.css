@@ -1,0 +1,48 @@
+/* A single elevation mask keeps its contour lines together while it drifts.
+   Every stroke uses the current theme's accent. */
+.terrain {
+  display: block;
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  z-index: -1;
+  pointer-events: none;
+  user-select: none;
+  opacity: 0.17;
+  --terrain-fade: linear-gradient(
+    to right,
+    transparent 4%,
+    #0004 27%,
+    #000 55%,
+    #0009 82%,
+    transparent
+  );
+  mask-image: var(--terrain-fade);
+}
+.terrain::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  width: clamp(550px, 116%, 1220px);
+  aspect-ratio: 800 / 360;
+  background: linear-gradient(to right, transparent, var(--accent) 15% 85%, transparent);
+  --terrain-lines: url("./terrain.svg");
+  mask: var(--terrain-lines) center / contain no-repeat;
+  animation: terrain-drift 12s ease-in-out infinite alternate;
+  transform-origin: 55% 40%;
+}
+@keyframes terrain-drift {
+  from {
+    transform: translate(-3%, -3%) rotate(-2deg) scale(1.02);
+  }
+  to {
+    transform: translate(4%, 4%) rotate(2deg) scale(1.09);
+  }
+}
+@media (forced-colors: active), print {
+  .terrain {
+    display: none;
+  }
+}

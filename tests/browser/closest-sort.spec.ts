@@ -177,3 +177,65 @@ test("Closest requires a known position, reorders with movement and falls back o
   await expect(sort).toHaveValue("newest");
   await expect(sort.locator('option[value="closest"]')).toHaveCount(0);
 });
+
+test("Closest refreshes live distances without moving or unmounting a focused row", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await page.addInitScript(() => {
+    // Timestamp each reading with the same simulated clock as the poll.
+    const permission = Object.assign(new EventTarget(), { state: "granted" });
+    Object.defineProperty(navigator, "permissions", { value: { query: async () => permission } });
+    let count = 0;
+    Object.defineProperty(navigator, "geolocation", {
+      value: {
+        getCurrentPosition: (success: PositionCallback) => {
+          success({
+            timestamp: Date.now(),
+            coords: { latitude: count++ ? 59.00079 : 59, longitude: 18, accuracy: 3 },
+          } as GeolocationPosition);
+        },
+      },
+    });
+  });
+  await page.setViewportSize({ width: 390, height: 664 });
+  await page.goto("/");
+  const time = new Date().toISOString();
+  const backup = {
+    format: "voltura-places",
+    version: 1,
+    exportedAt: time,
+    categories: [{ id: "other", value: { name: "Other", color: "slate" } }],
+    places: Array.from({ length: 80 }, (_, i) => ({
+      id: "site-" + i,
+      value: {
+        name: "Site " + i,
+        categoryId: "other",
+        latitude: 59 + i * 0.00001,
+        longitude: 18,
+        accuracy: 3,
+        capturedAt: time,
+        updatedAt: time,
+      },
+    })),
+  };
+  await page.locator('input[accept=".json,application/json"]').setInputFiles({
+    name: "sites.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(backup)),
+  });
+  await page.getByRole("button", { name: "Import backup", exact: true }).click();
+  const sort = page.getByRole("combobox", { name: "Sort places" });
+  await sort.selectOption("closest");
+  const row = page.locator(".card-main").first();
+  await expect(row).toContainText("Site 0");
+  await row.focus();
+  const before = await row.boundingBox();
+  await page.clock.fastForward(31000);
+  await expect(row.locator(".distance-readout")).toContainText("88 m");
+  await expect(row).toBeFocused();
+  await expect(row).toContainText("Site 0");
+  expect((await row.boundingBox())!.y).toBeCloseTo(before!.y, 0);
+  await sort.focus();
+  await expect(row).toContainText("Site 79");
+});

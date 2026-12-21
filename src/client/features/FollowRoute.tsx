@@ -4,6 +4,8 @@ import type { RouteGeometry } from "../../shared/routes";
 import type { Message } from "../foundation/i18n";
 import { loadGeometry } from "../foundation/route-geometry";
 import { followLocation, type FollowLocation } from "../foundation/route-following";
+import { indexPath, pathProgress } from "../foundation/route-progress";
+import { formatDistance, formatAccuracy, type DistanceUnits } from "../foundation/distance";
 import { Sheet } from "../ui/Sheet";
 
 function UnavailableMap({ t, retryMap }: { t: (key: Message) => string; retryMap: () => void }) {
@@ -19,11 +21,17 @@ function UnavailableMap({ t, retryMap }: { t: (key: Message) => string; retryMap
 
 export function FollowRoute({
   record,
+  example,
   workspace,
+  units,
+  language,
   t,
   categoryColor,
   onClose,
 }: {
+  units: DistanceUnits;
+  language: string;
+  example?: { geometry: RouteGeometry; position: GeolocationPosition };
   record: PlaceRecord;
   workspace: string;
   t: (key: Message) => string;
@@ -41,12 +49,22 @@ export function FollowRoute({
   const [location, setLocation] = useState<FollowLocation>({ position: null, status: "finding" });
   const locator = useRef<ReturnType<typeof followLocation> | null>(null);
   useEffect(() => {
+    if (example) {
+      setLocation({ position: example.position, status: "live" });
+
+      return;
+    }
     locator.current = followLocation(setLocation);
 
     return () => locator.current?.stop();
-  }, []);
+  }, [example]);
   const geometryId = record.kind === "route" ? record.value.geometryId : "";
   useEffect(() => {
+    if (example) {
+      setGeometry(example.geometry);
+
+      return;
+    }
     let active = true;
     setFailed(false);
     setGeometry(null);
@@ -65,7 +83,18 @@ export function FollowRoute({
     return () => {
       active = false;
     };
-  }, [workspace, geometryId, attempt]);
+  }, [workspace, geometryId, attempt, example]);
+  const path = useMemo(() => (geometry ? indexPath(geometry) : null), [geometry]);
+  const progress = useMemo(
+    () =>
+      path && location.status === "live" && location.position
+        ? pathProgress(path, location.position.coords)
+        : null,
+    [path, location],
+  );
+
+  const distance = (metres: number) => formatDistance(metres, units, language);
+
   const status = {
     finding: "followFinding",
     live: "followLive",
@@ -88,13 +117,57 @@ export function FollowRoute({
           {t("followSavedRoute")}
         </span>
         {t(status[location.status])}
-        {location.position && ` ± ${Math.round(location.position.coords.accuracy)} m`}
+        {location.position && (
+          <span>{formatAccuracy(location.position.coords.accuracy, units)}</span>
+        )}
         {["denied", "unavailable", "stale"].includes(location.status) && (
           <button className="button outline" onClick={() => locator.current?.retry()}>
             {t("retry")}
           </button>
         )}
       </div>
+      {progress && (
+        <div className="route-progress">
+          {progress.status === "near" ? (
+            <>
+              <div className="progress-stats">
+                <span>
+                  {t("progressAlong")} <strong>{distance(progress.along)}</strong>
+                </span>
+                <span>
+                  {t("progressLeft")} <strong>{distance(progress.remaining)}</strong>
+                </span>
+                <span>
+                  {t("progressOffset")} <strong>{distance(progress.offset)}</strong>
+                </span>
+              </div>
+              <meter
+                min={0}
+                value={progress.along}
+                max={progress.total}
+                aria-label={t("progressEstimate")}
+                data-tooltip={t("progressEstimate")}
+                aria-valuetext={distance(progress.along) + " · " + distance(progress.total)}
+              />
+            </>
+          ) : (
+            <p role="status">
+              {progress.status === "away" && (
+                <strong>
+                  {t("progressOffset")} · {distance(progress.offset)}{" "}
+                </strong>
+              )}
+              {t(
+                progress.status === "poor"
+                  ? "progressPoor"
+                  : progress.status === "crossing"
+                    ? "progressCrossing"
+                    : "progressAway",
+              )}
+            </p>
+          )}
+        </div>
+      )}
       {failed ? (
         <div className="stack" role="alert">
           <p>{t("followGeometryFailed")}</p>

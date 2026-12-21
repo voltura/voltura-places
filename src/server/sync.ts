@@ -46,9 +46,16 @@ export async function handleSync(request: Request, env: Environment) {
 
   const routes = request.headers.get("X-Places-Routes") === "1";
   const routeFilter = routes ? "1" : "kind <> 'route'";
+  const legacyCollections = request.headers.get("X-Places-Collections") !== "1";
   const legacyPhotos = request.headers.get("X-Places-Photos") !== "1";
 
   const present = (record: RecordState) => {
+    if (legacyCollections && record.kind === "visit" && record.value.collections) {
+      const value = { ...record.value };
+      delete value.collections;
+
+      return { ...record, value };
+    }
     if (legacyPhotos && record.kind === "place" && record.value.photoId !== undefined) {
       const value = { ...record.value };
       delete value.photoId;
@@ -145,6 +152,7 @@ export async function handleSync(request: Request, env: Environment) {
       : identity.account;
     if (
       identity.family ||
+      (legacyCollections && e.value.collections !== undefined) ||
       e.id !== (await visitEntity(source, e.value.placeId, e.value.status)).id
     ) {
       return json({ error: "invalidMutation", accountId: identity.key }, 422);
@@ -170,6 +178,22 @@ export async function handleSync(request: Request, env: Environment) {
       accountId: identity.key,
       record: present(recordSchema.parse(JSON.parse(receipt.record))),
     });
+  }
+  // An old mutation can outlive an app upgrade and acquire the new header
+  // on retry. Only an explicit array (including []) replaces memberships.
+  // Read at the submitted revision so a concurrent edit still fails CAS.
+  if (e.kind === "visit" && e.value.collections === undefined && body.baseRevision > 0) {
+    const row = await env.DB.prepare(
+      "SELECT value FROM places_visits WHERE account_id=? AND id=? AND revision=?",
+    )
+      .bind(account, e.id, body.baseRevision)
+      .first<{ value: string }>();
+    if (row) {
+      const previous = JSON.parse(row.value);
+      if (previous.collections) {
+        e.value.collections = previous.collections;
+      }
+    }
   }
   if (body.baseRevision > 0 && e.kind === "place" && e.value.photoId === undefined) {
     const old = await env.DB.prepare(

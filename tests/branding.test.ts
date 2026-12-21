@@ -16,7 +16,7 @@ test("localized promo screenshots are PNGs that can be embedded in generated soc
     expect(dimensions(await readFile(`site/assets/app-mobile${suffix}.png`))).toEqual([390, 844]);
   }
   for (const suffix of ["", "-sv"]) {
-    expect(dimensions(await readFile(`site/assets/app-desktop${suffix}.png`))).toEqual([1000, 871]);
+    expect(dimensions(await readFile(`site/assets/app-desktop${suffix}.png`))).toEqual([1366, 850]);
   }
 });
 test("every theme has localized iPhone-sized promo captures", async () => {
@@ -82,7 +82,7 @@ test("losslessly encoded launch images and social cards retain their original RG
     [
       "public",
       ["social-en.png", "social-sv.png"],
-      "3e1dd917fc7b308c6130142cf6a3564c9c3577ca671b339caaa3f217e385cb8e",
+      "4ac929a9b830fd0fedf9b3953de5054db4456cacf965d1de894f01d2553f1568",
     ],
   ] as const;
   for (const [directory, names, expected] of groups) {

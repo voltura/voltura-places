@@ -1,3 +1,4 @@
+import { watchGeometry } from "../foundation/route-store";
 import type { RouteGeometry } from "../../shared/routes";
 import L from "leaflet";
 import { loadGeometry } from "../foundation/route-geometry";
@@ -10,7 +11,7 @@ export function routeLayers(
   records: PlaceRecord[],
   selected: string | null,
   categoryColor: (id: string) => string,
-  onSelect: (id: string) => void,
+  onSelect: ((id: string, keyboard?: boolean) => void) | null,
   labels: { start: string; end: string },
   recording: boolean,
   provided?: Record<string, RouteGeometry>,
@@ -48,8 +49,9 @@ export function routeLayers(
     const marker = L.marker(
       [Math.max(-85.05112878, Math.min(85.05112878, point[0])), wrapLongitude(point[1], start)],
       {
-        title: name,
         alt: name,
+        keyboard: !!onSelect,
+        interactive: !!onSelect,
         icon: L.divIcon({
           html: label,
           className: "route-marker",
@@ -57,10 +59,27 @@ export function routeLayers(
           iconAnchor: finish ? [-3, 12] : route.id === selected ? [27, 12] : [12, 12],
         }),
       },
-    )
-      .on("click", () => onSelect(route.id))
-      .addTo(layer);
-    marker.getElement()?.setAttribute("aria-label", name);
+    ).addTo(layer);
+    const element = marker.getElement();
+    element?.setAttribute("aria-label", name);
+    if (!onSelect) {
+      element?.setAttribute("role", "img");
+
+      return;
+    }
+    element?.setAttribute("data-tooltip", name);
+    element?.setAttribute("aria-pressed", String(route.id === selected));
+    marker.on("click", () => onSelect(route.id));
+    element?.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" && event.key !== " ") {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) {
+        onSelect(route.id, true);
+      }
+    });
   };
 
   const render = async () => {
@@ -121,21 +140,22 @@ export function routeLayers(
               points.push(point);
             }
             if (points.length > 1) {
-              if (emphasize) {
+              if (emphasize || !recording) {
                 L.polyline(points, {
                   color: "#fff",
                   weight: 9,
                   opacity: 1,
                   interactive: false,
-                  className: "follow-route-outline",
+                  className: emphasize ? "follow-route-outline" : "saved-route-outline",
                 }).addTo(layer);
               }
               L.polyline(points, {
                 className: `route-line ${categoryColor(route.value.categoryId)}`,
+                interactive: !!onSelect,
                 weight: 5,
                 opacity: 1,
               })
-                .on("click", () => onSelect(route.id))
+                .on("click", () => onSelect?.(route.id))
                 .addTo(layer);
             }
           }
@@ -172,6 +192,11 @@ export function routeLayers(
     void render();
   };
 
+  const selectedRecord = records.find((r) => r.id === selected);
+  const stopWatching =
+    !provided && selectedRecord?.kind === "route"
+      ? watchGeometry(workspace, selectedRecord.value.geometryId, changed)
+      : undefined;
   map.on("moveend", changed);
   window.addEventListener("online", changed);
   changed();
@@ -179,6 +204,7 @@ export function routeLayers(
   return () => {
     disposed = true;
     generation++;
+    stopWatching?.();
     map.off("moveend", changed);
     window.removeEventListener("online", changed);
     layer.remove();

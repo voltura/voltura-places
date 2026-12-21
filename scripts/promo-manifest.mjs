@@ -5,6 +5,8 @@ import { skins } from "../src/client/foundation/appearance.ts";
 
 export const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
+const fieldAsset =
+  /^places\/assets\/(?:forest|(?:gallery|filters|follow)-(?:en|sv))\.[a-f0-9]{16}\.webp$/;
 const themeAsset = new RegExp(
   `^places/assets/theme-(?:${skins.join("|")})-(?:en|sv)-(?:dark|light)\\.[a-f0-9]{16}\\.webp$`,
 );
@@ -52,7 +54,8 @@ export function assertDestination(path) {
     (!/^places\/(?:(?:index|stats)\.html|sv\/(?:index|stats)\.html|assets\/(?:site\.[a-f0-9]{16}\.css|usage\.[a-f0-9]{16}\.js|(?:app|desktop|social)-(?:en|sv)\.[a-f0-9]{16}\.png|icon\.svg))$/.test(
       path,
     ) &&
-      !themeAsset.test(path))
+      !themeAsset.test(path) &&
+      !fieldAsset.test(path))
   ) {
     throw new Error("Destination outside isolated Places allowlist.");
   }
@@ -103,7 +106,21 @@ export async function promoManifest(base = resolve(".artifacts/promo")) {
       ["dark", "light"].map((mode) => `places/assets/theme-${skin}-${language}-${mode}.webp`),
     ),
   );
-  if (entries.length !== 13 + themeSlots.length || themeSlots.some((slot) => !slots.has(slot))) {
+  const requiredSlots = [
+    ...themeSlots,
+    "places/assets/forest.webp",
+    "places/assets/icon.svg",
+    "places/assets/site.css",
+    "places/assets/usage.js",
+    ...["", "sv/"].flatMap((prefix) =>
+      ["index.html", "stats.html"].map((file) => "places/" + prefix + file),
+    ),
+    ...["en", "sv"].flatMap((lang) => [
+      ...["gallery", "filters", "follow"].map((view) => `places/assets/${view}-${lang}.webp`),
+      ...["app", "desktop", "social"].map((view) => `places/assets/${view}-${lang}.png`),
+    ]),
+  ];
+  if (entries.length !== requiredSlots.length || requiredSlots.some((slot) => !slots.has(slot))) {
     throw new Error(
       "Expected the complete Places promo payload, including both localized appearances per theme.",
     );

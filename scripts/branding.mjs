@@ -64,16 +64,17 @@ export function socialImage(language) {
       1200,
       630,
       `
-    <rect width="1200" height="630" fill="#111b17"/>
+    <rect width="1200" height="630" fill="#0b1915"/>
+    <g fill="none" stroke="#80e2b0" stroke-opacity=".14" stroke-width="1.25">${Array.from({ length: 12 }, (_, i) => `<path transform="translate(0 ${i * 14})" d="M200 660 Q380 460 570 533 T870 420"/>`).join("")}</g>
     <defs><clipPath id="screen"><rect x="880" y="48" width="248" height="537" rx="24"/></clipPath></defs>
-    <path d="M826 0H1200V630H826Z" fill="#192720"/>
+    <path d="M826 0H1200V630H826Z" fill="#142720"/>
     ${mark(64, 58, 80)}
     <text x="164" y="111" fill="#eef5ed" font-family="Inter" font-size="36">voltura places</text>
-    <text x="64" y="262" fill="#eef5ed" font-family="Inter" font-size="60" font-weight="700">${swedish ? "Platser och rutter." : "Places and routes."}</text>
-    <text x="64" y="340" fill="#8dd7ad" font-family="Inter" font-size="60" font-weight="700">${swedish ? "Hitta tillbaka." : "Find your way back."}</text>
-    <text x="68" y="418" fill="#eef5ed" font-family="Inter" font-size="28">${swedish ? "Spela in. Spara. Dela." : "Record. Save. Share."}</text>
+    <text x="64" y="262" fill="#eef5ed" font-family="Inter" font-size="60" font-weight="700">${swedish ? "Spara en plats." : "Save a place."}</text>
+    <text x="64" y="340" fill="#80e2b0" font-family="Inter" font-size="60" font-weight="700">${swedish ? "Hitta tillbaka." : "Find it again."}</text>
+    <text x="68" y="418" fill="#eef5ed" font-family="Inter" font-size="28">${swedish ? "Platser, rutter och samlingar" : "Places, routes and collections"}</text>
     <text x="68" y="464" fill="#b0c4b6" font-family="Inter" font-size="25">GPS · ${swedish ? "Foton" : "Photos"} · ${swedish ? "Karta" : "Map"} · Offline</text>
-    <text x="68" y="564" fill="#8dd7ad" font-family="Inter" font-size="24">voltura.se/places</text>
+    <text x="68" y="564" fill="#80e2b0" font-family="Inter" font-size="24">voltura.se/places</text>
     <image x="880" y="48" width="248" height="537" clip-path="url(#screen)" href="data:image/png;base64,${screenshots[language]}"/>
     <rect x="878" y="46" width="252" height="541" rx="26" fill="none" stroke="#344b3d" stroke-width="4"/>`,
     ),

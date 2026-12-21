@@ -91,9 +91,17 @@ export function useBackups(
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       callbacks.current.notify("exported");
-    } catch {
+    } catch (error) {
       if (operation.isCurrent()) {
-        callbacks.current.notify("exportFailed", true);
+        const cause = error instanceof Error ? error.message : "";
+        callbacks.current.notify(
+          ["geometryUnavailable", "invalidGeometry"].includes(cause)
+            ? "exportRouteFailed"
+            : ["photoUnavailable", "invalidPhoto"].includes(cause)
+              ? "exportPhotoFailed"
+              : "exportFailed",
+          true,
+        );
       }
     } finally {
       if (exportsInProgress.current.get(key) === operation) {

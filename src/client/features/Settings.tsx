@@ -1,3 +1,4 @@
+import type { AttachmentIssues } from "../foundation/sync-attachments";
 import type { Preferences } from "../foundation/preferences";
 import { skins, type Skin } from "../foundation/appearance";
 import { activityEnabled, setActivityEnabled } from "../foundation/activity";
@@ -41,7 +42,10 @@ const sectionIcons = {
 };
 type Section = keyof typeof sectionIcons;
 
+import { LibraryStorage } from "./LibraryStorage";
+
 export function Settings({
+  workspace,
   canWrite,
   t,
   preferences,
@@ -59,11 +63,13 @@ export function Settings({
   onSignOut,
   onSync,
   syncStatus,
+  issues,
   onDeleteAccount,
   onRemoveDevice,
   initial = "preferences",
   familyPanel,
 }: {
+  workspace: string;
   canWrite: boolean;
   t: (k: Message) => string;
   preferences: Preferences;
@@ -81,6 +87,7 @@ export function Settings({
   onSignOut: () => Promise<void>;
   onSync: () => Promise<SyncStatus | undefined>;
   syncStatus: Message;
+  issues?: AttachmentIssues;
   onDeleteAccount: () => Promise<void>;
   onRemoveDevice: () => Promise<void>;
   initial?: string;
@@ -407,6 +414,13 @@ export function Settings({
             <small id="auto-hide-help">{t("autoHideControlsHint")}</small>
           </label>
           <div className="preferences-disclosures">
+            <a
+              className="sample-row link-highlight"
+              href={"/?sample=1&lang=" + preferences.language}
+            >
+              <span>{t("exploreExamples")}</span>
+              <ChevronRight size={20} aria-hidden="true" />
+            </a>
             <InstallPlaces t={t} />
             <details>
               <summary>
@@ -473,8 +487,12 @@ export function Settings({
           <footer className="preferences-footer">
             <div className="preferences-links">
               <a
-                className="text-link"
-                href="https://voltura.se/places/"
+                className="text-link link-highlight"
+                href={
+                  preferences.language === "sv"
+                    ? "https://voltura.se/places/sv/"
+                    : "https://voltura.se/places/"
+                }
                 target="_blank"
                 rel="noreferrer"
               >
@@ -482,7 +500,7 @@ export function Settings({
                 <ArrowUpRight size={17} />
               </a>
               <a
-                className="text-link"
+                className="text-link link-highlight"
                 href="https://github.com/voltura/voltura-places"
                 target="_blank"
                 rel="noreferrer"
@@ -547,6 +565,12 @@ export function Settings({
               </button>
             </div>
             <small className="muted">{t("backupEncryption")}</small>
+            <LibraryStorage
+              key={workspace}
+              workspace={workspace}
+              t={t}
+              language={preferences.language}
+            />
           </div>
           <div className="offline-storage stack">
             <h4>{t("deviceStorage")}</h4>
@@ -582,6 +606,7 @@ export function Settings({
           onSignOut={onSignOut}
           onSync={onSync}
           syncStatus={syncStatus}
+          issues={issues}
           onDelete={onDeleteAccount}
           onRemoveDevice={onRemoveDevice}
         />

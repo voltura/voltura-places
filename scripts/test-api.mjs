@@ -561,6 +561,92 @@ try {
     (await request("/api/v1/sync", { ...a, account: b.account, body: aVisit })).status === 409,
     "A personal status cannot target a different account",
   );
+  const collectionClient = { ...a, headers: { "X-Places-Collections": "1" } };
+  const membership = {
+    ...aVisit,
+    mutationId: crypto.randomUUID(),
+    baseRevision: 1,
+    entity: {
+      ...aVisit.entity,
+      value: { ...aVisit.entity.value, collections: ["Weekend", "Trails"] },
+    },
+  };
+  check(
+    (await request("/api/v1/sync", { ...collectionClient, body: membership })).status === 200,
+    "Personal collections use private visit revisions",
+  );
+  check(
+    (await request("/api/v1/sync", { ...collectionClient, body: membership })).status === 200,
+    "Membership retry uses the original receipt",
+  );
+  check(
+    (
+      await request("/api/v1/sync", {
+        ...familyAuth(a),
+        headers: { ...familyAuth(a).headers, ...collectionClient.headers },
+        body: membership,
+      })
+    ).status === 422,
+    "Shared writes reject collections",
+  );
+  check(
+    !(await (await request("/api/v1/sync", a)).json()).records.find(
+      (r) => r.id === aVisit.entity.id,
+    ).value.collections,
+    "Old clients see a compatible visit",
+  );
+  check(
+    !(
+      await (await request("/api/v1/sync", { ...b, headers: collectionClient.headers })).json()
+    ).records.find((r) => r.id === aVisit.entity.id).value.collections,
+    "The other member cannot read private collections",
+  );
+  const olderStatus = { ...aVisit, mutationId: crypto.randomUUID(), baseRevision: 2 };
+  check(
+    (await request("/api/v1/sync", { ...a, body: olderStatus })).status === 200,
+    "Older clients can still change status",
+  );
+  check(
+    (await (await request("/api/v1/sync", collectionClient)).json()).records
+      .find((r) => r.id === aVisit.entity.id)
+      .value.collections.join("|") === "Weekend|Trails",
+    "Status edits preserve unseen memberships",
+  );
+  const upgraded = await (
+    await request("/api/v1/sync", { ...collectionClient, body: olderStatus })
+  ).json();
+  check(
+    upgraded.record.revision === 3 &&
+      upgraded.record.value.collections.join("|") === "Weekend|Trails",
+    "A lost legacy receipt survives an application update",
+  );
+  const queued = {
+    ...aVisit,
+    mutationId: crypto.randomUUID(),
+    baseRevision: 3,
+    entity: { ...aVisit.entity, value: { ...aVisit.entity.value, status: "want" } },
+  };
+  const replayed = await (
+    await request("/api/v1/sync", { ...collectionClient, body: queued })
+  ).json();
+  check(
+    replayed.record.revision === 4 &&
+      replayed.record.value.collections?.join("|") === "Weekend|Trails",
+    "A queued pre-upgrade status edit cannot erase invisible memberships",
+  );
+  const clear = {
+    ...queued,
+    mutationId: crypto.randomUUID(),
+    baseRevision: 4,
+    entity: { ...queued.entity, value: { ...queued.entity.value, collections: [] } },
+  };
+  const cleared = await (
+    await request("/api/v1/sync", { ...collectionClient, body: clear })
+  ).json();
+  check(
+    cleared.record.revision === 5 && cleared.record.value.collections?.length === 0,
+    "An explicit empty collection list clears current memberships",
+  );
   const changedRetry = {
     ...aVisit,
     entity: { ...aVisit.entity, value: { ...aVisit.entity.value, status: "want" } },

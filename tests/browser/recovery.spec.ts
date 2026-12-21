@@ -614,7 +614,9 @@ test("backup export failures describe export recovery instead of an invalid impo
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("combobox", { name: "Settings", exact: true }).selectOption("backup");
   await page.getByRole("button", { name: "Export backup", exact: true }).click();
-  await expect(page.getByRole("alert")).toContainText("Could not create the backup");
+  await expect(page.getByRole("alert")).toContainText(
+    "A photo is missing. Reconnect and sync before exporting again.",
+  );
 });
 
 test("signing out in one tab promptly hides its account library in another tab", async ({

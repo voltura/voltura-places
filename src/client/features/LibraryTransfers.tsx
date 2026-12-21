@@ -9,13 +9,15 @@ import {
   initializePrivateAccount,
 } from "../foundation/library";
 import { fetchSnapshot, synchronizeAndWait } from "../foundation/sync";
-import type { Backup } from "../../shared/model";
+import type { Backup, LocalRecord } from "../../shared/model";
 import { libraryErrorMessage, type Message } from "../foundation/i18n";
 
 type Common = { t: (key: Message) => string; onClose: () => void; onComplete: () => void };
 
 export function ImportDialog({
   backup,
+  records,
+  target,
   workspace,
   canWrite,
   t,
@@ -24,10 +26,22 @@ export function ImportDialog({
   captureOperation,
 }: Common & {
   backup: Backup;
+  records: LocalRecord[];
+  target: string;
   workspace: string;
   canWrite: boolean;
   captureOperation?: () => () => boolean;
 }) {
+  const incoming = new Set([
+    ...backup.places.map((r) => "place:" + r.id),
+    ...(backup.routes ?? []).map((r) => "route:" + r.id),
+  ]);
+  const removed = records.filter(
+    (r) =>
+      !r.deleted &&
+      (r.kind === "route" || r.kind === "place") &&
+      !incoming.has(r.kind + ":" + r.id),
+  ).length;
   const [replace, setReplace] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -75,6 +89,10 @@ export function ImportDialog({
     <Sheet title={t("importTitle")} onClose={onClose} closeLabel={t("close")}>
       <div className="stack">
         <p>
+          <strong>
+            {t("restoreTarget")} · <bdi>{target}</bdi>
+          </strong>
+          <br />
           {backup.places.length} {t("places")} · {backup.routes?.length ?? 0} {t("routes")} ·{" "}
           {backup.categories.length} {t("categories").toLowerCase()}
         </p>
@@ -105,6 +123,7 @@ export function ImportDialog({
             <small>{t("replaceBody")}</small>
           </span>
         </label>
+        {replace && <p role="status">{t("replaceImpact").replace("{count}", String(removed))}</p>}
         {(error || !canWrite) && (
           <p className="error" role="alert">
             {canWrite ? error : t("familyAccessEnded")}

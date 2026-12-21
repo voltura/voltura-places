@@ -21,6 +21,40 @@ export function enforceCapacity(w: Workspace) {
   }
 }
 
+// Only drop attachment preflights which no longer describe the local record.
+// Keep active requests and capacity receipts immutable. A newer complete edit
+// will use its own mutation ID and the existing revision for the server CAS.
+export function pruneAttachmentFlights(w: Workspace) {
+  if (!w.deferredFlights?.some((f) => f.attachmentBlocked)) {
+    return;
+  }
+  const records = new Map(w.records.map((r) => [r.id, r]));
+  w.deferredFlights = w.deferredFlights.filter((f) => {
+    if (!f.attachmentBlocked) {
+      return true;
+    }
+    const { entity, baseRevision } = f.mutation;
+    const current = records.get(entity.id);
+    if (!current?.dirty || current.deleted || current.revision > baseRevision) {
+      return false;
+    }
+    if (current.generation === f.generation) {
+      return true;
+    }
+    if (entity.kind === "place" && current.kind === "place") {
+      return current.value.photoId === entity.value.photoId;
+    }
+    if (entity.kind === "route" && current.kind === "route") {
+      return (
+        current.value.geometryId === entity.value.geometryId &&
+        current.value.photoId === entity.value.photoId
+      );
+    }
+
+    return true;
+  });
+}
+
 function editedRecord(
   w: Workspace,
   previous: LocalRecord | undefined,

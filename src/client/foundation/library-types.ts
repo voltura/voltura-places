@@ -8,6 +8,7 @@ export type WorkspaceChangeOptions = {
   existingOnly?: boolean;
   personalVisit?: Entity | Entity[];
   preservePersonalVisits?: boolean;
+  resetVisits?: { workspace: string; ids: ReadonlySet<string> };
 };
 
 export type Workspace = {
@@ -15,7 +16,10 @@ export type Workspace = {
   completedRouteDrafts?: string[];
   records: LocalRecord[];
   flight?: { mutation: Mutation; generation: number };
-  deferredFlights?: (NonNullable<Workspace["flight"]> & { snapshotBlocked?: boolean })[];
+  deferredFlights?: (NonNullable<Workspace["flight"]> & {
+    snapshotBlocked?: boolean;
+    attachmentBlocked?: boolean;
+  })[];
   importLease?: { token: string; expiresAt: number };
   reconciled: boolean;
   presetRevision?: number;

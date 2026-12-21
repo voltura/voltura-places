@@ -1,3 +1,4 @@
+import { collectionKey } from "../../shared/model";
 import { visitOwner, visitStatuses } from "../../shared/visits";
 import { categoryName } from "../../shared/category-names";
 import { distanceMetres } from "./distance";
@@ -26,6 +27,23 @@ export function libraryVisits(
 
 const collators = new Map<Language, Intl.Collator>();
 
+export type LibraryFilters = {
+  kind: "all" | "places" | "routes";
+  photo: "all" | "with" | "without";
+  radius: number;
+  collection: string;
+};
+export const defaultFilters: LibraryFilters = {
+  kind: "all",
+  photo: "all",
+  radius: 0,
+  collection: "",
+};
+
+export function hasLibraryFilters(f: LibraryFilters) {
+  return f.kind !== "all" || f.photo !== "all" || f.radius > 0 || !!f.collection;
+}
+
 export function selectPlaces({
   places,
   categories,
@@ -36,6 +54,8 @@ export function selectPlaces({
   sort,
   language,
   currentPosition,
+  extra = defaultFilters,
+  memberships,
 }: {
   places: PlaceRecord[];
   categories: LocalRecord[];
@@ -46,6 +66,8 @@ export function selectPlaces({
   sort: string;
   language: Language;
   currentPosition: GeolocationPosition | null;
+  extra?: LibraryFilters;
+  memberships?: Map<string, string[]>;
 }) {
   const query = search.trim().normalize().toLocaleLowerCase(language);
   const categoryIndex =
@@ -68,10 +90,16 @@ export function selectPlaces({
     return label;
   };
 
+  const collection = collectionKey(extra.collection);
   const matches = places.filter((p) => {
     const category = categoryIndex ? categoryFor(p.value.categoryId) : undefined;
 
     return (
+      (extra.kind === "all" || p.kind === (extra.kind === "places" ? "place" : "route")) &&
+      (extra.photo === "all" || !!p.value.photoId === (extra.photo === "with")) &&
+      (!collection || memberships?.get(p.id)?.some((name) => collectionKey(name) === collection)) &&
+      (!extra.radius ||
+        (!!currentPosition && distanceMetres(currentPosition.coords, p.value) <= extra.radius)) &&
       (filter === "all" || (category?.id ?? "other") === filter) &&
       (visitFilter === "all" ||
         (visitFilter === "places"

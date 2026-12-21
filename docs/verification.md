@@ -1,3 +1,36 @@
+# Library, field use and promo review, 21 December 2026
+
+The owner reviewed the app locally and approved publication of the app and both localized promotional pages. These results cover the 0.6.0 pre-release checks.
+
+## Library performance
+
+The table shows medians of three local Chromium runs using phone emulation and a synthetic guest library. The test populated the device store in the built app, searched for one match and cleared the search for each library size. These times include browser automation on the development PC. Clearing search measures when the initial 48 results are ready for interaction. The previous implementation restored every card.
+
+| Places | Initial DOM elements | Search for one | Clear search |
+| -----: | -------------------: | -------------: | -----------: |
+|     50 |                1,324 |          21 ms |        50 ms |
+|    500 |                1,324 |          33 ms |        38 ms |
+|  2,000 |                1,324 |          44 ms |        57 ms |
+|  5,000 |                1,324 |          25 ms |        42 ms |
+
+At 5,000 places the earlier review measured 115,208 elements, 302 ms for search and 1,382 ms to clear it. Keyboard activation of Show more focused the first new place. Closing the next place's details restored focus to that card with no change in scroll position. More rows join the document as the user browses.
+
+## Independent review and browser checks
+
+Two independent code review passes and focused regressions covered attachment failures and obsolete pending uploads, private collections during mixed-version sync and restore, and ambiguous route progress. The production build passed 434 unit tests, 229 Worker/D1 checks, 70 route API and migration checks and the local authentication runtime test. Test accounts and email transport were local fixtures.
+
+On Chromium, first visiting the sample after the service worker was installed worked offline in English and Swedish. All eight illustrative photos decoded, the simulated route rendered and reloading and returning kept the personal library empty. The production build reports 47 precache entries (1,848 KiB) including the sample photos, compared with about 1,200 KiB in the original review. Background map tiles still require a connection.
+
+Chromium and WebKit checks covered light and dark palettes, themed motion, enlarged text, keyboard navigation and phone layouts. Pixel comparisons with and without the trees confirmed the landscape shows through the surrounding bar while the split button stays opaque. Both localized promo tours displayed all three previews and linked to the matching local sample at 320 and 390 CSS pixels in both engines. The 60-file promo manifest was confined to the Places directory. Automated axe scans reported no violations on 15 sampled surfaces.
+
+The full browser run passed 419 of 422 cases. The WebKit Retro Wood check timed out after capturing both modes and its worker also timed out during teardown. It passed in isolation. After the following test setup fixes, both group cases and a new offline sample regression also passed. Together the runs cover 423 distinct scenarios.
+
+Chromium timestamps the emulated location when configured. A run that spent 16 seconds on layout checks delivered a stale reading, and Save position waited as designed. Refreshing the simulated reading immediately before capture fixed the test without changing the app's 15-second freshness check. The access-revocation test waits for the intended group and initial sync before opening its editor.
+
+A separate WebKit check of photo recovery passed in an isolated persistent profile. Playwright's private WebKit profile rejected even a standalone IndexedDB Blob write. The persistent-profile result does not establish support for storing photos in private browsing.
+
+Physical phone checks remain open for walking with a locked screen, permission changes, GPS accuracy, battery use, reconnection, recovery and assistive technology. Simulated positions and browser emulation cannot establish field reliability. No live account, email delivery or deployment was tested.
+
 # Map control alignment, 29 November 2026
 
 A physical iPhone screenshot showed Sätt ut nål lower than Visa sparfältet. In the shared preview, Swedish iPhone emulation showed single-line labels in two 48px-high buttons at widths of 375px and 390px. At 320px with text enlarged to 175%, the buttons wrapped to equal heights. Swedish Chromium and WebKit phone tests cover alignment after scrolling, tapping the actions, focus after cancelling the picker and placement in fullscreen. Verification of the corrected layout on a physical iPhone is pending.

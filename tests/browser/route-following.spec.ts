@@ -336,6 +336,11 @@ test("following from map details preserves the library map", async ({ page }) =>
   await openRoute(page);
   await page.getByRole("button", { name: "Map", exact: true }).click();
   await page.getByRole("button", { name: "Route start: Shared trail", exact: true }).click();
+  await expect(page.locator(".map-selection")).toContainText("Shared trail");
+  await page
+    .locator(".map-selection")
+    .getByRole("button", { name: "Details", exact: true })
+    .click();
   const details = page.getByRole("dialog", { name: "Route details", exact: true });
   await expect(details).toBeVisible();
   const mainMap = page.locator(".library-pane .places-map");

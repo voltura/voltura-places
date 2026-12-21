@@ -285,9 +285,7 @@ test("two signed-in family members share photos and offline saves while private 
       .getByRole("button", { name: "Edit place: Private chanterelles", exact: true })
       .click();
     await a.page.getByRole("button", { name: "Copy to Forest family", exact: true }).click();
-    await expect(a.page.locator(".toast[role=status]")).toContainText(
-      "Copied to the selected group",
-    );
+    await expect(a.page.locator(".toast[role=status]")).toContainText("Copied to Forest family");
     if (await a.page.getByRole("button", { name: "Later", exact: true }).isVisible()) {
       await a.page.getByRole("button", { name: "Later", exact: true }).click();
     }

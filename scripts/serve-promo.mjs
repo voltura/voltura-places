@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import { readFile, stat } from "node:fs/promises";
 import { assertDestination } from "./promo-manifest.mjs";
-import { promoIdentityPath } from "./preview-config.mjs";
+import { previewOrigin, promoIdentityPath } from "./preview-config.mjs";
 
 await import("./build-promo.mjs");
 const mime = {
@@ -38,7 +38,18 @@ createServer(async (req, res) => {
     }
     assertDestination(path.slice(1));
     const file = ".artifacts/promo/" + path.slice("/places/".length);
-    const bytes = req.method === "GET" ? await readFile(file) : null;
+    // Keep review clicks inside the matching local app. The publishable files
+    // retain their canonical production links, including the language choice.
+    const bytes = path.endsWith(".html")
+      ? Buffer.from(
+          (await readFile(file, "utf8")).replaceAll(
+            'href="https://places.voltura.se/?lang=',
+            'href="' + previewOrigin + "/?lang=",
+          ),
+        )
+      : req.method === "GET"
+        ? await readFile(file)
+        : null;
     const length = bytes?.length ?? (await stat(file)).size;
     res
       .writeHead(200, {
@@ -46,7 +57,7 @@ createServer(async (req, res) => {
         "Cache-Control": "no-store",
         "Content-Length": length,
       })
-      .end(bytes);
+      .end(req.method === "GET" ? bytes : null);
   } catch {
     res.writeHead(404).end("Not found");
   }

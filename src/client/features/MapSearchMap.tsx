@@ -112,7 +112,8 @@ export default function MapSearchMap({
       ["out", t("zoomOut")],
     ]) {
       const control = surface.current?.querySelector(`.leaflet-control-zoom-${direction}`);
-      control?.setAttribute("title", label);
+      control?.removeAttribute("title");
+      control?.setAttribute("data-tooltip", label);
       control?.setAttribute("aria-label", label);
     }
   }, [t, results, onSelect, onPick, view]);

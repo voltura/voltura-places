@@ -62,6 +62,11 @@ test("anonymous route preview consumes its token and saves offline", async ({ pa
   await expect(page.locator(".route-line")).toHaveCount(0);
   await page.getByRole("button", { name: "Route start: Shared trail", exact: true }).click();
   await expect(page.locator(".route-line").first()).toBeVisible();
+  await expect(page.locator(".map-selection")).toContainText("Shared trail");
+  await page
+    .locator(".map-selection")
+    .getByRole("button", { name: "Details", exact: true })
+    .click();
   const details = page.getByRole("dialog", { name: "Route details", exact: true });
   await expect(details.locator(".details-map-preview .route-line")).toBeVisible();
   await details.getByRole("button", { name: "Expand map", exact: true }).click();

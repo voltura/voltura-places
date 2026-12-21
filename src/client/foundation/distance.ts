@@ -26,3 +26,34 @@ export const formatAccuracy = (metres: number, units: DistanceUnits) => {
 
   return `±${rounded} ${units === "imperial" ? "ft" : "m"}`;
 };
+
+export function formatDistance(metres: number, units: DistanceUnits, language: string) {
+  const imperial = units === "imperial";
+  const scale = imperial ? 1609.344 : 1000;
+  if (metres < (imperial ? scale / 10 : scale)) {
+    return Math.round(metres / (imperial ? 0.3048 : 1)) + (imperial ? " ft" : " m");
+  }
+
+  return (
+    (metres / scale).toLocaleString(language, { maximumFractionDigits: 1 }) +
+    (imperial ? " mi" : " km")
+  );
+}
+
+// Initial great-circle bearing, clockwise from geographical north.
+export function bearing(a: Coordinates, b: Coordinates) {
+  const rad = Math.PI / 180;
+  const delta = (b.longitude - a.longitude) * rad;
+  const lat = a.latitude * rad;
+  const to = b.latitude * rad;
+
+  return (
+    (Math.atan2(
+      Math.sin(delta) * Math.cos(to),
+      Math.cos(lat) * Math.sin(to) - Math.sin(lat) * Math.cos(to) * Math.cos(delta),
+    ) /
+      rad +
+      360) %
+    360
+  );
+}

@@ -84,7 +84,7 @@ test("copy destination is explicit and only the chosen group receives a copy", a
     expect(await records(second)).toHaveLength(0);
     await page.getByRole("button", { name: "Copy to group…", exact: true }).click();
     await picker.getByRole("button", { name: longName, exact: true }).click();
-    await expect(page.locator(".toast[role=status]")).toContainText("Copied to the selected group");
+    await expect(page.locator(".toast[role=status]")).toContainText("Copied to " + longName);
     expect(await records(first)).toHaveLength(0);
     expect(await records(second)).toHaveLength(1);
     await expect(
@@ -110,7 +110,7 @@ test("copy destination is explicit and only the chosen group receives a copy", a
     await sharing.getByRole("button", { name: "Share with a group", exact: true }).click();
     await page.screenshot({ path: testInfo.outputPath("share-group-picker.png") });
     await sharePicker.getByRole("button", { name: "Familjen", exact: true }).dblclick();
-    await expect(page.locator(".toast[role=status]")).toContainText("Copied to the selected group");
+    await expect(page.locator(".toast[role=status]")).toContainText("Copied to Familjen");
     const sourcePlaces = await records(second);
     const destinationPlaces = await records(first);
     expect(sourcePlaces).toHaveLength(1);
@@ -121,7 +121,7 @@ test("copy destination is explicit and only the chosen group receives a copy", a
     await page.getByRole("button", { name: "Share", exact: true }).click();
     await sharing.getByRole("button", { name: "Share with a group", exact: true }).click();
     await sharePicker.getByRole("button", { name: "Familjen", exact: true }).click();
-    await expect(page.locator(".toast[role=status]")).toContainText("Already in this group");
+    await expect(page.locator(".toast[role=status]")).toContainText("Already in Familjen");
     expect(await records(first)).toEqual(destinationPlaces);
 
     // Review the live checkout on its single shared preview, in Swedish.

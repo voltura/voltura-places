@@ -106,6 +106,9 @@ test("manual entry returns after GPS cancellation or denial and hides after a fi
           requests++;
           success = onPosition;
           failure = onError;
+          if (permission.state === "denied") {
+            queueMicrotask(() => onError({ code: 1 } as GeolocationPositionError));
+          }
 
           return 1;
         },
@@ -119,6 +122,9 @@ test("manual entry returns after GPS cancellation or denial and hides after a fi
           timestamp: Date.now(),
           coords: { latitude: 0, longitude: 0, accuracy: 8 },
         } as GeolocationPosition),
+      manualGrant: () => {
+        permission.state = "granted";
+      },
       manualDeny: () => {
         permission.state = "denied";
         failure({ code: 1 } as GeolocationPositionError);
@@ -148,6 +154,8 @@ test("manual entry returns after GPS cancellation or denial and hides after a fi
   await expect(latitude).toHaveValue("12");
   await expect(page.getByText("Manual location", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Enter coordinates manually", exact: true }).click();
+  expect(await page.evaluate(() => (window as any).manualRequests())).toBe(3);
+  await page.evaluate(() => (window as any).manualGrant());
   await locate.click();
   await page.evaluate(() => (window as any).manualFix());
   await expect(latitude).toHaveCount(0);
@@ -175,3 +183,73 @@ test("an uncached map cannot blank the library after an offline save", async ({
   await page.reload();
   await expect(page.locator(".card-main")).toContainText("Offline sample");
 });
+
+for (const retry of ["late grant", "silent"] as const) {
+  test(`GPS retry after native denial handles a ${retry} response without losing manual input`, async ({
+    page,
+  }) => {
+    await page.clock.install();
+    await page.addInitScript((mode) => {
+      let requests = 0;
+      const active = new Set<number>();
+      const permission = Object.assign(new EventTarget(), { state: "prompt" });
+      Object.defineProperty(navigator, "permissions", { value: { query: async () => permission } });
+      Object.defineProperty(navigator, "geolocation", {
+        value: {
+          watchPosition(ok: PositionCallback, fail: PositionErrorCallback) {
+            const id = ++requests;
+            active.add(id);
+            if (id === 1) {
+              queueMicrotask(() => fail({ code: 1 } as GeolocationPositionError));
+            }
+            if (id === 2 && mode === "late grant") {
+              permission.state = "granted";
+              queueMicrotask(() =>
+                ok({
+                  timestamp: Date.now(),
+                  coords: { latitude: 0, longitude: 0, accuracy: 7 },
+                } as GeolocationPosition),
+              );
+            }
+
+            return id;
+          },
+          clearWatch: (id: number) => active.delete(id),
+        },
+      });
+      Object.assign(window, { gpsTestResult: () => [requests, active.size] });
+    }, retry);
+    await page.goto("/");
+    await chooseSaveOption(page, "details");
+    const editor = page.getByRole("dialog", { name: "Add place", exact: true });
+    const manual = editor.getByRole("button", { name: "Enter coordinates manually" });
+    await manual.click();
+    const latitude = editor.getByRole("textbox", { name: "Latitude", exact: true });
+    const longitude = editor.getByRole("textbox", { name: "Longitude", exact: true });
+    await latitude.fill("12.34");
+    await longitude.fill("-45.67");
+    await manual.click();
+    await editor.getByRole("button", { name: "Use current location", exact: true }).click();
+
+    const watches = () =>
+      page.evaluate(() => (window as unknown as { gpsTestResult: () => number[] }).gpsTestResult());
+
+    await page.clock.fastForward(1100);
+    if (retry === "late grant") {
+      await expect(editor.locator(".editor-location [role=status]")).toContainText("±7 m");
+      await expect(editor.getByRole("alert")).toHaveCount(0);
+      // A successful explicit fix starts the one-minute refinement watch.
+      expect(await watches()).toEqual([3, 1]);
+      await page.clock.fastForward(60001);
+      await expect(editor.locator(".editor-location [role=status]")).toContainText("±7 m");
+    } else {
+      await expect(editor.locator(".editor-location-spinner")).toBeVisible();
+      await page.clock.fastForward(60001);
+      await expect(editor.getByRole("alert")).toContainText("Couldn’t find your location.");
+      await manual.click();
+      await expect(latitude).toHaveValue("12.34");
+      await expect(longitude).toHaveValue("-45.67");
+    }
+    expect(await watches()).toEqual([retry === "late grant" ? 3 : 2, 0]);
+  });
+}

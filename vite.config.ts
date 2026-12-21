@@ -67,7 +67,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ["**/*.{js,css,html,png,svg,webmanifest}"],
+        globPatterns: ["**/*.{js,css,html,png,svg,webmanifest}", "assets/*.jpg", "assets/*.webp"],
         globIgnores: ["startup-images/**", "social-*.png"],
         cleanupOutdatedCaches: true,
         navigateFallback: "/index.html",

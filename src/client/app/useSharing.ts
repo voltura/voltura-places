@@ -219,7 +219,12 @@ export function useSharing({
       }
       setMenu((current) => (current === menu ? null : current));
       setSharePlace((current) => (current === sharePlace ? null : current));
-      notify(copied ? "copiedToGroup" : "alreadyInGroup");
+      const destination = workspace.copyDestinations.find((group) => group.id === groupId)?.name;
+      if (destination) {
+        showText(t(copied ? "copiedNamed" : "alreadyNamed").replace("{name}", () => destination));
+      } else {
+        notify(copied ? "copiedToGroup" : "alreadyInGroup");
+      }
     } catch (error) {
       if (isCurrent()) {
         notify(libraryErrorMessage(error), true);

@@ -1,4 +1,4 @@
-import { test, expect, chromium, webkit, devices, mockMapTiles } from "./fixtures";
+import { libraryFilters, test, expect, chromium, webkit, devices, mockMapTiles } from "./fixtures";
 import { messages } from "../../src/client/foundation/i18n";
 
 for (const engine of [chromium, webkit]) {
@@ -37,14 +37,14 @@ for (const engine of [chromium, webkit]) {
         await page.goto(`/#place=${Buffer.from(JSON.stringify(fixture)).toString("base64url")}`);
         await page.getByRole("button", { name: t("saveCopy"), exact: true }).click();
         await expect(page.locator(".place-card")).toHaveCount(1);
-        const contentFilter = page.getByRole("combobox", { name: t("visitFilter"), exact: true });
+        const contentFilter = libraryFilters(page, language);
         const query = page.getByRole("textbox", { name: t("search"), exact: true });
         await query.fill("Picnic");
         await page
           .getByRole("navigation", { name: t("categories") })
           .getByRole("button", { name: t("other"), exact: true })
           .click();
-        await contentFilter.selectOption("none");
+        await contentFilter.selectStatus("none");
         const active = page.getByRole("group", { name: t("activeFilters"), exact: true });
         const categoryChip = active.getByRole("button", {
           name: `${t("removeFilter")}: ${t("other")}`,
@@ -57,10 +57,10 @@ for (const engine of [chromium, webkit]) {
         await expect(categoryChip).toBeVisible();
         await expect(statusChip).toBeVisible();
         await statusChip.click();
-        await expect(contentFilter).toHaveValue("all");
+        expect(await contentFilter.status()).toBe("all");
         await expect(categoryChip).toBeVisible();
         await expect(query).toHaveValue("Picnic");
-        await contentFilter.selectOption("visited");
+        await contentFilter.selectStatus("visited");
         await expect(page.locator(".place-card")).toHaveCount(0);
         await expect(
           active.getByRole("button", {
@@ -74,23 +74,32 @@ for (const engine of [chromium, webkit]) {
         const resetBounds = (await reset.boundingBox())!;
         const dockBounds = (await page.locator(".save-dock").boundingBox())!;
         expect(resetBounds.y + resetBounds.height).toBeLessThanOrEqual(dockBounds.y);
+        expect(
+          await reset.evaluate((button) => {
+            const box = button.getBoundingClientRect();
+
+            return button.contains(
+              document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2),
+            );
+          }),
+        ).toBe(true);
         await page.screenshot({ path: testInfo.outputPath(`filters-${language}.png`) });
         await reset.click();
         await expect(query).toHaveValue("");
         await expect(query).not.toBeFocused();
-        await expect(contentFilter).toHaveValue("all");
+        expect(await contentFilter.status()).toBe("all");
         await expect(active).toHaveCount(0);
         await expect(page.locator(".place-card")).toHaveCount(1);
         await page.getByRole("button", { name: t("mapView"), exact: true }).click();
-        await contentFilter.selectOption("none");
+        await contentFilter.selectStatus("none");
         await expect(active).toContainText(t("visitNone"));
         await expect(page.locator(".places-map-pin")).toHaveCount(1);
         await context.setOffline(true);
         await active.getByRole("button", { name: t("clearFilters"), exact: true }).click();
-        await expect(contentFilter).toHaveValue("all");
+        expect(await contentFilter.status()).toBe("all");
         await expect(page.locator(".places-map-pin")).toHaveCount(1);
         await page.getByRole("button", { name: t("listView"), exact: true }).click();
-        await contentFilter.selectOption("none");
+        await contentFilter.selectStatus("none");
         for (const [width, height, scale] of [
           [320, 568, 1],
           [375, 667, 2],
@@ -106,7 +115,11 @@ for (const engine of [chromium, webkit]) {
             await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
           ).toBe(true);
           for (const button of await active.getByRole("button").all()) {
-            expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+            // The projected box can differ by a subpixel as the sheet settles.
+            await expect
+              .poll(() => button.evaluate((el) => (el as HTMLElement).offsetHeight))
+              .toBeGreaterThanOrEqual(48);
+            expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(48 - 0.001);
           }
         }
         await context.close();

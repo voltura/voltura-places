@@ -2,6 +2,7 @@ import { hex } from "./digest";
 
 export const SOURCE_PHOTO_BYTES = 32 * 1024 * 1024;
 export const PHOTO_BYTES = 256 * 1024;
+export const PHOTO_COUNT = 1000;
 export const PHOTO_QUOTA = 50 * 1024 * 1024;
 // Covers base64 for the full photo quota plus JSON escaping and pretty-printing
 // 5,000 maximum-length place descriptions/names with their categories and visits.

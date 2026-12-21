@@ -1,5 +1,5 @@
 import type { DBSchema } from "idb";
-import { abortTransaction, localDatabase } from "./database";
+import { abortTransaction, localDatabase, broadcast, openChannel } from "./database";
 import { canonicalGeometry, ROUTE_QUOTA, type RouteGeometry } from "../../shared/routes";
 import { workspaceIdentity } from "../../shared/families";
 
@@ -19,6 +19,34 @@ const database = localDatabase<RouteDB>("voltura-places-routes", 1, (db) => {
   );
 });
 
+const channel = openChannel("places-route-files");
+
+export function watchGeometry(workspace: string, id: string, refresh: () => void) {
+  const receive = (data: { workspace?: string; id?: string }) => {
+    if (data?.workspace === workspace && data.id === id) {
+      refresh();
+    }
+  };
+
+  const local = (event: Event) => receive((event as CustomEvent).detail);
+
+  const remote = (event: MessageEvent) => receive(event.data);
+
+  window.addEventListener("places-route-files", local);
+  channel?.addEventListener("message", remote);
+
+  return () => {
+    window.removeEventListener("places-route-files", local);
+    channel?.removeEventListener("message", remote);
+  };
+}
+
+export async function workspaceGeometryIds(workspace: string) {
+  const keys = await (await database()).getAllKeysFromIndex("geometry", "workspace", workspace);
+
+  return new Set(keys.map((key) => key[1]));
+}
+
 export async function getGeometry(workspace: string, id: string) {
   return (await database()).get("geometry", [workspace, id]);
 }
@@ -37,29 +65,49 @@ export async function geometryUsage(workspace: string) {
 
 export async function putGeometry(workspace: string, input: RouteGeometry, isCurrent = () => true) {
   const validated = await canonicalGeometry(input);
+  await storeValidatedGeometry(workspace, [validated], isCurrent);
+
+  return validated;
+}
+
+// Validate the whole import against retained paths before inserting any of
+// them. The read and all inserts share one transaction, including across tabs.
+export async function storeValidatedGeometry(
+  workspace: string,
+  paths: readonly Pick<
+    Awaited<ReturnType<typeof canonicalGeometry>>,
+    "id" | "canonical" | "bytes"
+  >[],
+  isCurrent: () => boolean,
+) {
   if (!isCurrent()) {
     throw new Error("accountChanged");
   }
+  if (!paths.length) {
+    return;
+  }
+  const pending = new Map(paths.map((p) => [p.id, p]));
   const db = await database();
   const tx = db.transaction("geometry", "readwrite");
   try {
-    const previous = await tx.store.get([workspace, validated.id]);
-    if (!previous) {
-      let total = validated.bytes;
-      let cursor = await tx.store.index("workspace").openCursor(workspace);
-      while (cursor) {
-        total += cursor.value.bytes;
-        cursor = await cursor.continue();
+    let total = 0;
+    let cursor = await tx.store.index("workspace").openCursor(workspace);
+    while (cursor) {
+      total += cursor.value.bytes;
+      pending.delete(cursor.value.id);
+      cursor = await cursor.continue();
+    }
+    for (const path of pending.values()) {
+      total += path.bytes;
+    }
+    if (total > ROUTE_QUOTA) {
+      throw new Error("routeQuota");
+    }
+    for (const { id, canonical, bytes } of pending.values()) {
+      if (!isCurrent()) {
+        throw new Error("accountChanged");
       }
-      if (total > ROUTE_QUOTA) {
-        throw new Error("routeQuota");
-      }
-      await tx.store.add({
-        workspace,
-        id: validated.id,
-        canonical: validated.canonical,
-        bytes: validated.bytes,
-      });
+      await tx.store.add({ workspace, id, canonical, bytes });
     }
     if (!isCurrent()) {
       throw new Error("accountChanged");
@@ -70,7 +118,13 @@ export async function putGeometry(workspace: string, input: RouteGeometry, isCur
     throw error;
   }
 
-  return validated;
+  for (const id of pending.keys()) {
+    const detail = { workspace, id };
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("places-route-files", { detail }));
+    }
+    broadcast(channel, detail);
+  }
 }
 
 export async function clearGeometry(workspace: string, account = false) {

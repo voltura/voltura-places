@@ -1,46 +1,46 @@
 {
   "en": {
     "lang": "en",
-    "title": "Places and routes.",
-    "titleSecond": "Find your way back.",
-    "description": "Save places, record routes and add photos. Browse offline and share with your groups.",
+    "title": "Save a place.",
+    "titleSecond": "Find it again.",
+    "description": "Remember the swim spot, the forest trail and the café on the way home. Save places with photos, record routes and find them on your map.",
     "open": "Open Voltura Places",
-    "github": "View on GitHub",
+    "trySample": "Try sample",
     "eyebrow": "VOLTURA PLACES",
-    "free": "Free to use. Open source.",
-    "how": "How Places works",
+    "free": "Free and open source. No account needed to start.",
+    "how": "Start with a single place.",
     "steps": [
       [
         "01",
-        "Save in a moment",
-        "Save your position, or choose Track route. Keep Places visible while recording. Add a name, category, description or photo."
+        "Save it",
+        "Save your GPS position, drop a pin or type a place name. Choose Map search to send a search to Lantmäteriet in Sweden."
       ],
       [
         "02",
-        "Keep it your way",
-        "Browse List or Map. Filter places, routes or personal visit status. Routes show duration and distance."
+        "Make it yours",
+        "Add a photo and a note. Put the same place in several collections, like Weekends and By the water. Other group members can’t see these lists in Places."
       ],
       [
         "03",
-        "Find your way back",
-        "Open a place or route start in Google Maps or Apple Maps. Copy to a group, or share a route and photo with a public link."
+        "Go back",
+        "Choose a map background, including Naturkartan terrain for Sweden. Navigate to a place or follow a recorded path. Keep Places visible while recording."
       ]
     ],
-    "offlineTitle": "Use Places offline",
-    "offlineText": "After your first visit, save and search places offline. Photos already stored on your device stay available too. Signed-in changes sync when you reconnect. Settings → Backup offers device-storage retention and JSON import/export; keep backups because browser data can still be cleared. External map apps manage their own offline maps.",
-    "installTitle": "Install Places",
+    "offlineTitle": "Check before you head out.",
+    "offlineText": "The browser may clear stored data. Export a JSON backup and keep it somewhere safe. The file is unencrypted. Even group backups include your private visit statuses and collection names. Merge adds to your library. Replace shows how many items will be removed. Exporting does not free space, and saved route paths are retained for recovery.",
+    "installTitle": "Take Places with you.",
     "installText": "Open Places first, then follow the steps in your browser. Menu labels can vary by browser version and language. No app store. No subscription to use Places.",
     "ios": "iPhone: open Places in Safari",
     "android": "In Chrome on Android: tap More (⋮) to the right of the address bar → Install and create shortcut → Install. Follow the on-screen instructions.",
     "privacyTitle": "Privacy and backups",
-    "privacyText": "No background tracking. Recording and following require Places to remain visible. Following never saves or uploads your position. Guest data stays on your device; account libraries sync when online. Back up whenever you want.",
+    "privacyText": "Start with a local library. Sign in if you want to sync your places or share a group.",
     "sourceTitle": "Open source",
     "sourceText": "Voltura Places is freeware with MIT-licensed source. Run it, inspect it, or make it your own. Development and publishing are documented in the public repository.",
     "footer": "Voltura Places",
     "privacy": "Privacy",
     "about": "How it works",
-    "sharingTitle": "Share places and routes",
-    "sharingText": "Keep a private library and separate groups for family, friends or a weekend trip. Switch groups before saving; each group has its own places, photos and members.",
+    "sharingTitle": "Your places. Your groups.",
+    "sharingText": "Keep a private library, then choose which places and routes to copy to a group. Your visit status and collections stay private.",
     "sharingSteps": [
       [
         "01",
@@ -54,21 +54,21 @@
       ],
       [
         "03",
-        "Choose what to share",
-        "Copy a place or route to a group. Copies stay independent. Signed-in users can also publish a route and photo link, replace it or revoke it."
+        "Share a copy or a link",
+        "A place link is a snapshot without a photo. A public route link includes the path and photo and has no expiry. Revoking the link stops new views. Saved copies remain."
       ]
     ],
     "appearanceTitle": "Appearance and language",
     "appearanceText": "Dark by default, with Light and System options. English and Swedish, readable controls, and category colours and icons you can make your own.",
     "themesLabel": "MAKE IT YOURS",
-    "themesTitle": "A theme for every place.",
-    "themesText": "Choose your colours, with light or dark mode.",
-    "themesHint": "Scroll to see all themes",
-    "themesRegion": "Themes shown with an example group and places",
+    "themesTitle": "Ten themes, light or dark.",
+    "themesText": "Choose a look for sunny days or late walks. Places can also follow your device setting.",
+    "themesHint": "Scroll through all ten themes or select one for a closer look.",
+    "themesRegion": "Ten app themes with the same sample library",
     "themesMode": "Theme preview color mode",
     "themesDark": "Dark",
     "themesLight": "Light",
-    "screenshotAlt": "Current English Places List view with three synthetic example places and the Save position button",
+    "screenshotAlt": "Places on a phone, showing sample places with photos, a recorded route and Save position",
     "darkTheme": "Dark theme",
     "lightThemeAction": "Use light theme",
     "darkThemeAction": "Use dark theme",
@@ -76,37 +76,38 @@
     "sharingNav": "Sharing",
     "installNav": "Install",
     "platforms": "iPhone, Android & desktop",
-    "detailsTitle": "Places and routes. List or map.",
-    "detailsText": "Search names, descriptions and categories. Filter places, routes or personal visit status in either view.",
+    "detailsTitle": "From the list to the trail.",
+    "detailsText": "See each place beside its pin in Split view on a larger screen. On your phone, switch between the list, map and photo gallery.",
     "detailFeatures": [
       [
-        "map",
-        "See your places on the map",
-        "Place pins and route starts. Select a route to see its full path. Choose Naturkartan terrain for Sweden, with contours, forests and wetlands."
+        "image",
+        "Recognise it by the photo",
+        "Browse the gallery or scan the compact list. A visit marker tells you which places you have tried and which you want to visit.",
+        "Photo gallery of sample swim spots, a trail and a café"
       ],
       [
-        "map",
-        "Search Swedish place names",
-        "Choose Map search below your library results to search Lantmäteriet. See nearby results when your location is available, then save a result or adjust its point first."
+        "filter",
+        "Find a place nearby",
+        "Combine a collection, category, visit status, photo and distance. With your location, see the direction and straight-line distance to a place or route start.",
+        "Filters for type, visit status, photos, collection and nearby distance"
       ],
       [
-        "palette",
-        "Make categories your own",
-        "Choose from 12 colours and 49 icons, or use a colour without an icon. Give categories English and Swedish names, and keep a photo with each place."
-      ],
-      [
-        "navigation",
-        "Find your way back",
-        "Choose Follow route to see your live position beside a saved path in fullscreen. Re-centre as you walk or show the whole route. No turn instructions or rerouting. Google Maps and Apple Maps can navigate to the start."
+        "route",
+        "Follow the saved path",
+        "See your position and estimated distance left. Where trails cross or the GPS fix is weak, Places flags the uncertainty. For directions to the start, open your map app.",
+        "Follow route with simulated GPS accuracy, progress and remaining distance on a sample trail"
       ]
     ],
     "capabilities": [
-      ["target", "Save places · Record routes"],
-      ["map", "Browse List or Map"],
-      ["wifi", "Save places offline"],
+      ["pin", "Save places"],
+      ["route", "Record routes"],
+      ["layers", "Collections"],
+      ["filter", "Combine filters"],
+      ["navigation", "Find nearby"],
+      ["wifi", "Use offline"],
       ["users", "Share with groups"]
     ],
-    "productLabel": "THE APP",
+    "productLabel": "Explore Places",
     "sharingLabel": "GROUPS",
     "offlineLabel": "OFFLINE & SYNC",
     "installLabel": "GET STARTED",
@@ -115,15 +116,15 @@
     "familyLabel": "Family",
     "walksLabel": "Weekend walks",
     "separateLabel": "Separate places, photos and members",
-    "offlineShort": "Save places and record visible routes offline after your first visit. Downloaded routes and photos remain available. Changes sync when online. Map backgrounds need internet; no downloadable map regions.",
+    "offlineShort": "After your first visit, save and search places without a connection. Check the route and photo in Details before you go. The background map needs internet.",
     "offlinePoints": [
-      "Places and routes saved on your device",
-      "Photos available after download",
-      "Optional account sync"
+      "Follow a route stored on this device",
+      "See available storage in Settings → Backup",
+      "Sync signed-in changes after reconnecting"
     ],
-    "installShort": "Open Places in your browser, then install it. Launch it from your Home Screen.",
+    "installShort": "Open Places in your browser or add it to your Home Screen for quick access.",
     "sourceLink": "Source on GitHub",
-    "desktopAlt": "Current English Places Map view with category-coloured pins and a synthetic Mushrooms place showing the owner-supplied mushroom photo",
+    "desktopAlt": "Desktop Split view with a sample forest loop selected beside its route on an OpenStreetMap map",
     "navLabel": "Main navigation",
     "skip": "Skip to content",
     "backupLabel": "Storage and backups",
@@ -148,7 +149,7 @@
       ],
       [
         "Shared links",
-        "Place links contain a photo-free location snapshot and cannot be revoked. Hosted route links include the route, description, category and photo. Anyone with the link can view or save them. No expiry; sharing again replaces your previous link. Publishers can revoke links, and group owners can revoke group-route links. Deletion or lost membership blocks further reads; saved copies cannot be recalled."
+        "Place links contain a photo-free location snapshot and cannot be revoked. Hosted route links include the route, description, category and photo. Anyone with the link can view or save them. No expiry. Sharing again replaces your previous link. Publishers can revoke links, and group owners can revoke group-route links. Deletion or lost membership blocks further reads. Saved copies cannot be recalled."
       ],
       [
         "Usage activity",
@@ -158,50 +159,57 @@
         "Maps & navigation",
         "Opening a map sends the viewed areas and network information to OpenStreetMap or the selected Naturkartan tile provider. Place names, photos and group identities are not included in tile requests. Map search sends your submitted query to Lantmäteriet. Distance sorting uses your location in your browser."
       ]
-    ]
+    ],
+    "openShort": "Open Places",
+    "themesNav": "Themes",
+    "tourLabel": "Explore the app",
+    "zoomIn": "Enlarge screenshot",
+    "zoomOut": "Close screenshot",
+    "mapCredit": "Map data",
+    "previewHint": "Sample library and simulated location"
   },
   "sv": {
     "lang": "sv",
-    "title": "Platser och rutter.",
+    "title": "Spara en plats.",
     "titleSecond": "Hitta tillbaka.",
-    "description": "Spara platser, spela in rutter och lägg till foton. Bläddra offline och dela med dina grupper.",
+    "description": "Kom ihåg badklippan, skogsstigen och kaféet på vägen hem. Spara platser med foton, spela in rutter och hitta dem på kartan.",
     "open": "Öppna Voltura Places",
-    "github": "Visa på GitHub",
+    "trySample": "Testa exempel",
     "eyebrow": "VOLTURA PLACES",
-    "free": "Gratis att använda. Öppen källkod.",
-    "how": "Så fungerar Places",
+    "free": "Gratis och med öppen källkod. Börja utan konto.",
+    "how": "Börja med en plats.",
     "steps": [
       [
         "01",
-        "Spara på ett ögonblick",
-        "Spara din position eller välj Spela in rutt. Ha Places synligt under inspelningen. Lägg till namn, kategori, beskrivning eller foto."
+        "Spara platsen",
+        "Spara din GPS-position, sätt ut en nål eller skriv in ett ortnamn. Välj Kartsökning för att söka hos Lantmäteriet i Sverige."
       ],
       [
         "02",
-        "Ordna som du vill",
-        "Växla mellan Lista och Karta. Filtrera platser, rutter eller egen besöksstatus. Rutter visar tid och sträcka."
+        "Ordna dina fynd",
+        "Lägg till ett foto och en anteckning. Samma plats kan finnas i flera samlingar, som Helgturer och Vid vattnet. Andra gruppmedlemmar ser inte dina samlingar i Places."
       ],
       [
         "03",
         "Hitta tillbaka",
-        "Öppna en plats eller ruttstart i Google Maps eller Apple Maps. Kopiera till en grupp eller dela rutt och foto med en offentlig länk."
+        "Välj kartbakgrund, till exempel Naturkartans terrängkarta för Sverige. Navigera till en plats eller följ ett spår. Låt Places vara synligt när du spelar in."
       ]
     ],
-    "offlineTitle": "Använd Places offline",
-    "offlineText": "Efter ditt första besök kan du spara och söka platser offline. Foton som redan finns på enheten är också tillgängliga. Inloggade ändringar synkroniseras när anslutningen är tillbaka. Inställningar → Säkerhetskopia erbjuder beständig lagring och JSON-import/export. Behåll säkerhetskopior eftersom webbläsardata fortfarande kan raderas. Externa kartappar hanterar sina egna offlinekartor.",
-    "installTitle": "Installera Places",
+    "offlineTitle": "Kolla innan du ger dig av.",
+    "offlineText": "Webbläsaren kan rensa lokala data. Exportera en säkerhetskopia i JSON-format och förvara den säkert. Filen är okrypterad. Även gruppens kopia innehåller din privata besöksstatus och namnen på dina samlingar. Sammanfoga lägger till i biblioteket. Ersätt visar hur många poster som tas bort. En export frigör inget utrymme. Sparade spår finns kvar för återställning.",
+    "installTitle": "Ta med dig Places.",
     "installText": "Öppna Places först och följ sedan stegen i webbläsaren. Menynamn kan variera med webbläsarversion och språk. Ingen appbutik. Inget abonnemang för att använda Places.",
     "ios": "iPhone: öppna Places i Safari",
     "android": "I Chrome på Android: tryck på Mer (⋮) till höger om adressfältet → Installera och skapa genväg → Installera. Följ anvisningarna på skärmen.",
     "privacyTitle": "Integritet och säkerhetskopior",
-    "privacyText": "Ingen bakgrundsspårning. Inspelning och ruttföljning kräver att Places är synligt. Ruttföljning sparar eller laddar aldrig upp din position. Gästdata stannar på enheten; kontobibliotek synkas online. Säkerhetskopiera när du vill.",
+    "privacyText": "Börja med ett lokalt bibliotek. Logga in om du vill synka dina platser eller dela ett bibliotek med en grupp.",
     "sourceTitle": "Öppen källkod",
     "sourceText": "Voltura Places är freeware med MIT-licensierad källkod. Kör, granska eller anpassa. Utveckling och publicering beskrivs i det publika kodarkivet.",
     "footer": "Voltura Places",
     "privacy": "Integritet",
     "about": "Så fungerar det",
-    "sharingTitle": "Dela platser och rutter",
-    "sharingText": "Ha ett privat bibliotek och separata grupper för familjen, vännerna eller helgutflykten. Välj grupp innan du sparar. Varje grupp har egna platser, foton och medlemmar.",
+    "sharingTitle": "Dina platser. Dina grupper.",
+    "sharingText": "Ha ett eget bibliotek och välj vilka platser och rutter du vill kopiera till en grupp. Din besöksstatus och dina samlingar är privata.",
     "sharingSteps": [
       [
         "01",
@@ -215,21 +223,21 @@
       ],
       [
         "03",
-        "Välj vad du delar",
-        "Kopiera en plats eller rutt till en grupp. Kopiorna är oberoende. Inloggade kan också publicera en länk med rutt och foto, ersätta den eller återkalla den."
+        "Dela en kopia eller länk",
+        "En platslänk är en ögonblicksbild utan foto. En offentlig ruttlänk innehåller spår och foto och har ingen tidsgräns. Återkallar du länken spärras nya visningar. Sparade kopior finns kvar."
       ]
     ],
     "appearanceTitle": "Utseende och språk",
     "appearanceText": "Mörkt från början, med ljust tema och systemtema som alternativ. Svenska och engelska, lättlästa kontroller och kategorifärger och ikoner som du väljer själv.",
     "themesLabel": "GÖR DET TILL DITT",
-    "themesTitle": "Ett tema för varje plats.",
-    "themesText": "Välj dina färger, med ljust eller mörkt läge.",
-    "themesHint": "Bläddra för att se alla teman",
-    "themesRegion": "Teman med en exempelgrupp och exempelplatser",
+    "themesTitle": "Tio teman i ljust och mörkt läge.",
+    "themesText": "Välj färger för soliga dagar och sena promenader. Places kan också följa enhetens inställning.",
+    "themesHint": "Bläddra bland alla tio teman eller välj ett för att se en större bild.",
+    "themesRegion": "Tio teman med samma exempelbibliotek",
     "themesMode": "Färgläge för temaförhandsvisning",
     "themesDark": "Mörkt",
     "themesLight": "Ljust",
-    "screenshotAlt": "Nuvarande svenska listvy i Places med tre syntetiska exempelplatser och knappen Spara position",
+    "screenshotAlt": "Places på mobilen med exempelplatser, foton, en inspelad rutt och knappen Spara position",
     "darkTheme": "Mörkt tema",
     "lightThemeAction": "Använd ljust tema",
     "darkThemeAction": "Använd mörkt tema",
@@ -237,37 +245,38 @@
     "sharingNav": "Delning",
     "installNav": "Installera",
     "platforms": "iPhone, Android och dator",
-    "detailsTitle": "Platser och rutter. Lista eller karta.",
-    "detailsText": "Sök namn, beskrivningar och kategorier. Filtrera platser, rutter eller egen besöksstatus i båda vyerna.",
+    "detailsTitle": "Från listan till stigen.",
+    "detailsText": "På en större skärm ser du listan och kartan sida vid sida i delad vy. På mobilen växlar du mellan listan, kartan och fotogalleriet.",
     "detailFeatures": [
       [
-        "map",
-        "Se dina platser på kartan",
-        "Platsnålar och ruttstarter. Välj en rutt för att se hela spåret. Välj Naturkartans terrängkarta för Sverige med höjdkurvor, skog och våtmarker."
+        "image",
+        "Känn igen platsen på bilden",
+        "Bläddra i galleriet eller välj en kompakt lista. En symbol visar var du har varit och vilka platser du vill besöka.",
+        "Galleri med exempel på badplatser, en stig och ett kafé"
       ],
       [
-        "map",
-        "Sök svenska ortnamn",
-        "Välj Kartsökning under dina sökresultat i biblioteket för att söka hos Lantmäteriet. Se avstånd när din position är tillgänglig och spara träffen direkt eller justera punkten först."
+        "filter",
+        "Hitta något i närheten",
+        "Kombinera samling, kategori, besöksstatus, foto och avstånd. Med din position ser du riktning och avstånd fågelvägen till en plats eller ruttstart.",
+        "Filter för typ, besöksstatus, foton, samling och avstånd"
       ],
       [
-        "palette",
-        "Anpassa kategorierna",
-        "Välj bland 12 färger och 49 ikoner eller använd en färg utan ikon. Ge kategorier svenska och engelska namn och spara ett foto till varje plats."
-      ],
-      [
-        "navigation",
-        "Hitta tillbaka",
-        "Välj Följ rutt för att se din position intill ett sparat spår i helskärm. Centrera medan du går eller visa hela rutten. Inga svänganvisningar eller omrutter. Google Maps och Apple Maps kan navigera till starten."
+        "route",
+        "Följ det sparade spåret",
+        "Se din position och ungefär hur långt du har kvar. När stigar korsas eller GPS-signalen är svag visar Places att uppskattningen är osäker. Öppna din kartapp för vägvisning till starten.",
+        "Följ rutt med simulerad GPS-noggrannhet, sträcka och återstående avstånd"
       ]
     ],
     "capabilities": [
-      ["target", "Spara platser · Spela in rutter"],
-      ["map", "Välj Lista eller Karta"],
-      ["wifi", "Spara platser offline"],
-      ["users", "Dela med grupper"]
+      ["pin", "Spara platser"],
+      ["route", "Spela in rutter"],
+      ["layers", "Samlingar"],
+      ["filter", "Kombinera filter"],
+      ["navigation", "Hitta nära dig"],
+      ["wifi", "Använd offline"],
+      ["users", "Dela i grupper"]
     ],
-    "productLabel": "APPEN",
+    "productLabel": "Utforska Places",
     "sharingLabel": "GRUPPER",
     "offlineLabel": "OFFLINE OCH SYNKRONISERING",
     "installLabel": "KOM IGÅNG",
@@ -276,15 +285,15 @@
     "familyLabel": "Familjen",
     "walksLabel": "Helgpromenader",
     "separateLabel": "Separata platser, foton och medlemmar",
-    "offlineShort": "Spara platser och spela in synliga rutter offline efter första besöket. Hämtade rutter och foton finns kvar. Ändringar synkas online. Kartbakgrunder behöver internet; inga nedladdningsbara kartområden.",
+    "offlineShort": "Efter första besöket kan du spara och söka bland platser utan uppkoppling. Kontrollera i ruttinformationen att spår och foto finns på enheten. Bakgrundskartan kräver internet.",
     "offlinePoints": [
-      "Platser och rutter sparas på enheten",
-      "Foton finns tillgängliga efter nedladdning",
-      "Valfri kontosynkronisering"
+      "Följ ett spår som finns på den här enheten",
+      "Se lagringsutrymmet i Inställningar → Säkerhetskopiering",
+      "Synka ändringar när du är inloggad och har uppkoppling igen"
     ],
-    "installShort": "Öppna Places i webbläsaren och installera. Starta sedan från hemskärmen.",
+    "installShort": "Öppna Places i webbläsaren eller lägg till det på hemskärmen för att snabbt komma åt dina platser.",
     "sourceLink": "Källkod på GitHub",
-    "desktopAlt": "Nuvarande svenska kartvy i Places med kategorifärgade nålar och en syntetisk plats i kategorin Svamp med ägarens svampfoto",
+    "desktopAlt": "Delad vy på datorn med en vald skogsslinga och dess spår på en karta från OpenStreetMap",
     "navLabel": "Huvudnavigation",
     "skip": "Hoppa till innehållet",
     "backupLabel": "Lagring och säkerhetskopior",
@@ -309,7 +318,7 @@
       ],
       [
         "Delade länkar",
-        "Platslänkar innehåller en kopia utan foto och kan inte återkallas. Publicerade ruttlänkar innehåller rutt, beskrivning, kategori och foto. Alla med länken kan se eller spara dem. Ingen tidsgräns; ny delning ersätter din tidigare länk. Utgivaren kan återkalla länkar, och gruppägare kan återkalla gruppens ruttlänkar. Radering eller förlorat medlemskap stoppar nya hämtningar; sparade kopior kan inte återkallas."
+        "Platslänkar innehåller en kopia utan foto och kan inte återkallas. Publicerade ruttlänkar innehåller rutt, beskrivning, kategori och foto. Alla med länken kan se eller spara dem. Länken gäller tills vidare. En ny delning ersätter din tidigare länk. Utgivaren kan återkalla länkar, och gruppägare kan återkalla gruppens ruttlänkar. Radering eller förlorat medlemskap stoppar nya hämtningar. Sparade kopior kan inte återkallas."
       ],
       [
         "Användningsaktivitet",
@@ -319,6 +328,13 @@
         "Kartor och navigering",
         "När du öppnar en karta skickas de visade områdena och nätverksinformation till OpenStreetMap eller den valda kartbildsleverantören Naturkartan. Platsnamn, foton och gruppidentiteter skickas inte med kartbildsförfrågningarna. Kartsökning skickar din sökning till Lantmäteriet. Vid sortering efter avstånd används din position i webbläsaren."
       ]
-    ]
+    ],
+    "openShort": "Öppna Places",
+    "themesNav": "Teman",
+    "tourLabel": "Utforska appen",
+    "zoomIn": "Förstora skärmbilden",
+    "zoomOut": "Stäng skärmbilden",
+    "mapCredit": "Kartdata",
+    "previewHint": "Exempelbibliotek och simulerad position"
   }
 }
