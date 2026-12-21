@@ -21,13 +21,14 @@ import { openMapLink } from "../foundation/map-links";
 import { useBackups } from "./useBackups";
 import { useLibraryQueries } from "./useLibraryQueries";
 import { Settings } from "../features/Settings";
+import { SaveBarShortcut } from "../features/SaveBarSetting";
 import { SaveOptions } from "../features/SaveOptions";
 import { FamilyPanel } from "../features/Family";
 import { visitOwner } from "../../shared/visits";
 import { usePreferences } from "./usePreferences";
 import { startActivityReporting } from "../foundation/activity";
 import { useDockClearance } from "../ui/useViewport";
-import { useAutoHideSaveBar } from "./useAutoHideSaveBar";
+import { useAutoHideSaveBar, useDesktopSaveBar } from "./useAutoHideSaveBar";
 import { useCurrentPosition } from "./useCurrentPosition";
 import { SyncStatusIcon, syncStatusWarning } from "../features/SyncStatus";
 import { categoryAppearance } from "../features/CategoryAppearance";
@@ -521,8 +522,19 @@ export function App() {
   const mapFullscreen =
     fullscreenScope === scope && (libraryView === "map" || libraryView === "split");
   const [mapActionRow, setMapActionRow] = useState<HTMLDivElement | null>(null);
+  const desktop = useDesktopSaveBar();
+  const preference = desktop ? "autoHideDesktop" : "autoHideControls";
+  const saveBar = {
+    desktop,
+    enabled: prefs[preference],
+    onChange: (enabled: boolean) =>
+      setPrefs((previous) => ({ ...previous, [preference]: enabled })),
+  };
+  const [barSettingsOpen, setBarSettingsOpen] = useState(false);
+  const showBarShortcut = !mobile && !locating && !recording.draft;
+  useEffect(() => setBarSettingsOpen(false), [scope, showBarShortcut]);
   const controls = useAutoHideSaveBar(
-    prefs.autoHideControls,
+    saveBar.enabled,
     !!(
       locating ||
       recording.draft ||
@@ -530,6 +542,7 @@ export function App() {
       reconciling ||
       libraryOpen ||
       saveOptionsOpen ||
+      barSettingsOpen ||
       editor ||
       settings ||
       maps ||
@@ -549,6 +562,8 @@ export function App() {
       (current && (mobile || libraryView === "split"))
     ),
     `${scope}:${libraryView}:${mapFullscreen}`,
+    desktop && places.length > 0,
+    saveDock,
   );
   useDockClearance(saveDock, controls.hidden, mapActionRow, controls.rebase);
 
@@ -676,6 +691,7 @@ export function App() {
   const showSaveBar = controls.hidden && (
     <button
       className="button outline show-controls"
+      aria-label={t("showControls")}
       onClick={(event) => {
         controls.reveal();
         if (event.detail === 0) {
@@ -688,7 +704,7 @@ export function App() {
       }}
     >
       <PanelBottomOpen size={20} aria-hidden="true" />
-      {t("showControls")}
+      <span>{t("showControls")}</span>
     </button>
   );
 
@@ -923,7 +939,7 @@ export function App() {
       />
 
       <div
-        className={`save-dock${prefs.autoHideControls ? " auto-hide-dock" : ""}${controls.hidden ? " controls-hidden" : ""}`}
+        className={`save-dock${saveBar.enabled ? " auto-hide-dock" : ""}${controls.hidden ? " controls-hidden" : ""}`}
         ref={saveDock}
         inert={controls.hidden}
         aria-hidden={controls.hidden || undefined}
@@ -1107,6 +1123,14 @@ export function App() {
               )}
             </div>
           </div>
+          {showBarShortcut && (
+            <SaveBarShortcut
+              t={t}
+              saveBar={saveBar}
+              open={barSettingsOpen}
+              onOpenChange={setBarSettingsOpen}
+            />
+          )}
         </div>
       </div>
       {notice && (
@@ -1272,6 +1296,7 @@ export function App() {
       />
       {settings && (
         <Settings
+          saveBar={saveBar}
           workspace={scope}
           canWrite={canWrite}
           initial={

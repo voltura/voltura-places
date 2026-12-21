@@ -1,3 +1,7 @@
+# 0.6.2 — Desktop save bar, 21 December 2026
+
+The auto-hide browser scenarios cover the five-second desktop timer, an empty library, pointer and keyboard use, the shortcut, preference persistence, responsive layout and the existing phone scroll gestures. A local Gallery check uses an isolated test account and example photos in English and Swedish to inspect the full bar, the shortcut panel and the restore control next to place details. The phone checks use emulation.
+
 # 0.6.1 — Account return and group discovery, 21 December 2026
 
 Local browser tests exercise the Sites return URL, linked and unlinked identities, explicit registration, sign-in field validation, separate counts, and chevron alignment at 320, 390 and 1366 pixels. Synthetic worker tests exercise the real session, identity, membership and count queries, including deleted records and removed memberships. The visual pass uses isolated English Chromium and Swedish WebKit profiles. The provider chooser, real identities, inbox delivery and physical phones are outside these tests.

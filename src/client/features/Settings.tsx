@@ -2,6 +2,7 @@ import type { AttachmentIssues } from "../foundation/sync-attachments";
 import type { Preferences } from "../foundation/preferences";
 import { skins, type Skin } from "../foundation/appearance";
 import { activityEnabled, setActivityEnabled } from "../foundation/activity";
+import { SaveBarSetting, type SaveBarPreference } from "./SaveBarSetting";
 import { MapAppIcon } from "./MapAppIcon";
 import { CategoryIcon } from "./CategoryAppearance";
 import { mapProviders } from "../foundation/map-providers";
@@ -49,6 +50,7 @@ export function Settings({
   canWrite,
   t,
   preferences,
+  saveBar,
   onPreferences,
   onClose,
   onCheckUpdates,
@@ -73,6 +75,7 @@ export function Settings({
   canWrite: boolean;
   t: (k: Message) => string;
   preferences: Preferences;
+  saveBar: SaveBarPreference;
   onPreferences: (p: Preferences) => void;
   onClose: () => void;
   onCheckUpdates: () => void;
@@ -399,20 +402,7 @@ export function Settings({
             />
             <small id="gps-review-help">{t("reviewGpsHint")}</small>
           </label>
-          <label className="gps-setting">
-            <span>{t("autoHideControls")}</span>
-            <input
-              type="checkbox"
-              role="switch"
-              aria-label={t("autoHideControls")}
-              aria-describedby="auto-hide-help"
-              checked={preferences.autoHideControls}
-              onChange={(e) =>
-                onPreferences({ ...preferences, autoHideControls: e.target.checked })
-              }
-            />
-            <small id="auto-hide-help">{t("autoHideControlsHint")}</small>
-          </label>
+          <SaveBarSetting saveBar={saveBar} t={t} />
           <div className="preferences-disclosures">
             <a
               className="sample-row link-highlight"

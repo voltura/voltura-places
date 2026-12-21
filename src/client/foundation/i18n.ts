@@ -480,7 +480,9 @@ export const en = {
   settings: "Settings",
   autoHideControls: "Auto-hide save bar",
   autoHideControlsHint:
-    "Hide when scrolling down or moving the map. Scroll up or tap ‘Show save bar’ to restore.",
+    "Scroll down or move the map to hide. Scroll up or tap ‘Show save bar’ to restore.",
+  autoHideDesktopHint:
+    "Hides after 5 seconds while browsing. Scroll up or click ‘Show save bar’ to restore.",
   showControls: "Show save bar",
   preferences: "Preferences",
   appearance: "Appearance",
@@ -1280,7 +1282,9 @@ export const sv: Record<Message, string> = {
   settings: "Inställningar",
   autoHideControls: "Dölj sparfältet automatiskt",
   autoHideControlsHint:
-    "Dölj när du rullar nedåt eller flyttar kartan. Rulla uppåt eller tryck på ”Visa sparfältet” för att visa det igen.",
+    "Rulla nedåt eller flytta kartan för att dölja. Rulla uppåt eller tryck på ”Visa sparfältet”.",
+  autoHideDesktopHint:
+    "Döljs efter 5 sekunder när du bläddrar. Rulla uppåt eller klicka på ”Visa sparfältet”.",
   showControls: "Visa sparfältet",
   preferences: "Utseende och språk",
   appearance: "Utseende",

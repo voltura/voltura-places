@@ -1171,6 +1171,7 @@ hr {
   padding: 8px 40px calc(8px + env(safe-area-inset-bottom));
 }
 .dock-inner {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr);
   align-items: center;
@@ -2370,7 +2371,7 @@ details p {
 .gps-level-4 {
   color: var(--accent);
 }
-.sheet-content .gps-setting {
+:is(.sheet-content, .save-bar-panel) .gps-setting {
   display: flex;
   flex-direction: row;
   align-items: center;
@@ -2873,7 +2874,7 @@ details p {
 .preferences-panel {
   gap: 16px;
 }
-.sheet-content .gps-setting {
+:is(.sheet-content, .save-bar-panel) .gps-setting {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 48px;
   gap: 4px 12px;
@@ -2901,7 +2902,7 @@ details p {
   margin: 0;
 }
 @media (max-width: 640px) {
-  .sheet-content .gps-setting {
+  :is(.sheet-content, .save-bar-panel) .gps-setting {
     font-size: 1.0625rem;
   }
   .gps-setting small {
@@ -4357,6 +4358,48 @@ select option .category-icon {
   }
 }
 
+/* The extra control lives in the unused space beyond the 440px save action. */
+.save-bar-preferences {
+  position: absolute;
+  right: 0;
+  bottom: 6px;
+}
+.save-bar-preferences .icon-button {
+  width: 48px;
+  height: 48px;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: 50%;
+}
+.save-bar-preferences .icon-button:is(:hover, :focus-visible, [aria-expanded="true"]) {
+  background: var(--raised);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.save-bar-preferences svg {
+  transition: transform 160ms ease;
+}
+.save-bar-preferences [aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.save-bar-panel {
+  top: auto;
+  bottom: calc(100% + 10px);
+  left: auto;
+  width: min(24rem, 80vw);
+  max-height: calc(100dvh - 100px - env(safe-area-inset-bottom));
+  padding: 0;
+}
+.save-bar-panel .gps-setting {
+  border: 0;
+  padding: 16px;
+  cursor: pointer;
+}
+.save-bar-panel .gps-setting > span {
+  font-weight: 600;
+}
+
 /* Optional browsing controls keep their DOM state while hidden. */
 .auto-hide-dock {
   transition:
@@ -4405,6 +4448,21 @@ select option .category-icon {
 }
 .show-controls {
   margin-left: auto;
+}
+/* Keep the return control clear of the selected place's map actions. */
+@media (min-width: 701px) {
+  .floating-control-row:has(~ .app-main .detail-pane) {
+    right: max(8px, calc(100% - var(--controls-right-edge) - 13rem), env(safe-area-inset-right));
+  }
+}
+@media (min-width: 701px) and (max-width: 1599px) {
+  .floating-control-row:has(~ .app-main .detail-pane) .show-controls {
+    width: 48px;
+    padding: 0;
+  }
+  .floating-control-row:has(~ .app-main .detail-pane) .show-controls span {
+    display: none;
+  }
 }
 .map-action-row:has(.show-controls) > .button {
   padding-inline: 12px;

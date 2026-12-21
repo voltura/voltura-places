@@ -94,7 +94,7 @@ export function TooltipLayer() {
       }
       const button = node.closest<HTMLElement>("button[aria-label]");
 
-      return button && !button.textContent?.trim() ? button : null;
+      return button && !button.innerText.trim() ? button : null;
     };
 
     const request = (node: EventTarget | null, focus: boolean) => {

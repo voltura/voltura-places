@@ -25,6 +25,7 @@ test("linked language wins while valid device preferences survive", () => {
     lastCategory: "hikes",
     reviewGps: true,
     autoHideControls: false,
+    autoHideDesktop: true,
     recordingInterval: 10,
     units: "imperial",
   });
@@ -66,9 +67,23 @@ test("malformed fields cannot erase valid settings or inject unknown fields", ()
     lastCategory: "other",
     reviewGps: false,
     autoHideControls: false,
+    autoHideDesktop: true,
     recordingInterval: 10,
     units: "metric",
   });
+});
+
+test("desktop auto-hide defaults on independently of the original scroll preference", () => {
+  for (const autoHideControls of [true, false]) {
+    expect(parsePreferences({ autoHideControls }, "", "en")).toMatchObject({
+      autoHideControls,
+      autoHideDesktop: true,
+    });
+    expect(parsePreferences({ autoHideControls, autoHideDesktop: false }, "", "en")).toMatchObject({
+      autoHideControls,
+      autoHideDesktop: false,
+    });
+  }
 });
 
 test("updating a single preference merges a concurrent change to another field before storage events arrive", () => {

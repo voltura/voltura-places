@@ -12,6 +12,7 @@ export type Preferences = {
   reviewGps: boolean;
   compactRows?: boolean;
   autoHideControls: boolean;
+  autoHideDesktop: boolean;
   units: DistanceUnits;
   recordingInterval: 5 | 10 | 30;
 };
@@ -34,6 +35,7 @@ export function parsePreferences(
     lastCategory: "other",
     reviewGps: false,
     autoHideControls: false,
+    autoHideDesktop: true,
     units: "metric",
     recordingInterval: 10,
   };
@@ -58,6 +60,9 @@ export function parsePreferences(
     reviewGps: v.reviewGps === true,
     ...(v.compactRows === true ? { compactRows: true } : {}),
     autoHideControls: v.autoHideControls === true,
+    // Older versions wrote the phone default (false) to every browser.
+    autoHideDesktop:
+      typeof v.autoHideDesktop === "boolean" ? v.autoHideDesktop : defaults.autoHideDesktop,
     recordingInterval:
       v.recordingInterval === 5 || v.recordingInterval === 30 ? v.recordingInterval : 10,
     units: v.units === "imperial" ? "imperial" : "metric",

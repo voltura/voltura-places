@@ -1,13 +1,135 @@
-import { chromium, webkit, devices, expect, test, mockMapTiles } from "./fixtures";
+import { chromium, webkit, devices, expect, test, mockMapTiles, type Page } from "./fixtures";
+
+async function seedLibrary(page: Page) {
+  await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve) => {
+      const request = indexedDB.open("voltura-places", 1);
+      request.onsuccess = () => resolve(request.result);
+    });
+    const tx = db.transaction("workspaces", "readwrite");
+    tx.objectStore("workspaces").put({
+      key: "guest",
+      reconciled: true,
+      presetRevision: 2,
+      records: Array.from({ length: 20 }, (_, i) => ({
+        id: `place-${i}`,
+        kind: "place",
+        value: {
+          name: `Place ${i}`,
+          categoryId: "other",
+          latitude: 59.33 + i * 0.001,
+          longitude: 18.07,
+          accuracy: 8,
+          capturedAt: "2026-10-30T10:00:00Z",
+          updatedAt: "2026-10-30T10:00:00Z",
+        },
+        deleted: false,
+        revision: 0,
+        generation: 1,
+        dirty: true,
+      })),
+    });
+    await new Promise<void>((resolve) => {
+      tx.oncomplete = () => resolve();
+    });
+    db.close();
+    window.dispatchEvent(new Event("places-library"));
+  });
+  await expect(page.locator(".place-card")).toHaveCount(20);
+}
 
 for (const engine of [chromium, webkit]) {
+  test(engine.name() + " desktop idle, restore, focus and persisted switch", async () => {
+    const browser = await engine.launch();
+    try {
+      const context = await browser.newContext({
+        viewport: { width: 1440, height: 900 },
+        locale: "sv-SE",
+        reducedMotion: "reduce",
+        baseURL: "http://127.0.0.1:5174",
+        serviceWorkers: "block",
+        isMobile: false,
+        hasTouch: false,
+      });
+      await mockMapTiles(context);
+      await context.addInitScript(() => localStorage.setItem("places-account-choice", "done"));
+      const page = await context.newPage();
+      await page.clock.install();
+      await page.goto("/?lang=sv");
+      const dock = page.locator(".save-dock");
+      const shortcut = page.getByRole("button", {
+        name: "Dölj sparfältet automatiskt",
+        exact: true,
+      });
+      const restore = page.getByRole("button", { name: "Visa sparfältet", exact: true });
+      await expect(shortcut).toBeVisible();
+      await page.clock.fastForward(6000);
+      await expect(dock).toBeVisible();
+      await seedLibrary(page);
+      await shortcut.hover();
+      await page.clock.fastForward(6000);
+      await expect(page.getByRole("tooltip")).toHaveText("Dölj sparfältet automatiskt");
+      await expect(restore).toHaveCount(0);
+      await shortcut.click();
+      await page.mouse.move(10, 10);
+      await page.clock.fastForward(6000);
+      await expect(page.getByRole("switch")).toBeChecked();
+      await page.keyboard.press("Escape");
+      await page.clock.fastForward(6000);
+      await expect(shortcut).toBeFocused();
+      await page.mouse.click(10, 10);
+      await page.clock.fastForward(4000);
+      await expect(restore).toHaveCount(0);
+      await page.clock.fastForward(1500);
+      await expect(restore).toBeVisible();
+      await expect(dock).toHaveAttribute("inert", "");
+      await expect(dock).toHaveCSS("transition-duration", /0.2s/);
+      await restore.click();
+      await expect(dock).toBeVisible();
+      await page.mouse.move(10, 10);
+      await page.clock.fastForward(5500);
+      await expect(restore).toBeVisible();
+      await restore.press("Enter");
+      await expect(page.locator(".save-here")).toBeFocused();
+      await page.clock.fastForward(6000);
+      await expect(restore).toHaveCount(0);
+      await shortcut.click();
+      await page.getByRole("switch").uncheck();
+      await page.reload();
+      await expect(page.locator(".place-card")).toHaveCount(20);
+      await page.mouse.move(10, 10);
+      await page.clock.fastForward(6000);
+      await expect(dock).toBeVisible();
+      await expect(dock).not.toHaveClass(/auto-hide-dock/);
+      await page.setViewportSize({ width: 740, height: 720 });
+      await expect(shortcut).toBeVisible();
+      // Dock width follows the header in ResizeObserver's next animation frame.
+      await expect
+        .poll(() =>
+          shortcut.evaluate((button) => {
+            const save = document.querySelector(".save-split")!.getBoundingClientRect();
+            const arrow = button.getBoundingClientRect();
+
+            return arrow.left > save.right && arrow.right <= window.innerWidth;
+          }),
+        )
+        .toBe(true);
+      await page.setViewportSize({ width: 680, height: 720 });
+      await expect(shortcut).toHaveCount(0);
+    } finally {
+      await browser.close();
+    }
+  });
+
   for (const desktop of [false, true]) {
     test(`${engine.name()} ${desktop ? "desktop" : "phone"} auto-hide save bar`, async () => {
       // This scenario drives repeated scroll and focus transitions and captures screenshots.
       test.setTimeout(60_000);
       const browser = await engine.launch();
       const context = await browser.newContext({
-        ...(desktop ? { viewport: { width: 1280, height: 800 } } : devices["iPhone 13"]),
+        ...(desktop
+          ? { hasTouch: false, isMobile: false, viewport: { width: 1280, height: 800 } }
+          : devices["iPhone 13"]),
         baseURL: "http://127.0.0.1:5174",
         locale: "en-US",
         reducedMotion: desktop ? "no-preference" : "reduce",
@@ -20,50 +142,31 @@ for (const engine of [chromium, webkit]) {
         await expect(
           page.getByRole("button", { name: "Save position", exact: true }),
         ).toBeEnabled();
-        await page.evaluate(async () => {
-          const db = await new Promise<IDBDatabase>((resolve) => {
-            const request = indexedDB.open("voltura-places", 1);
-            request.onsuccess = () => resolve(request.result);
-          });
-          const tx = db.transaction("workspaces", "readwrite");
-          tx.objectStore("workspaces").put({
-            key: "guest",
-            reconciled: true,
-            presetRevision: 2,
-            records: Array.from({ length: 20 }, (_, i) => ({
-              id: `place-${i}`,
-              kind: "place",
-              value: {
-                name: `Place ${i}`,
-                categoryId: "other",
-                latitude: 59.33 + i * 0.001,
-                longitude: 18.07,
-                accuracy: 8,
-                capturedAt: "2026-10-30T10:00:00Z",
-                updatedAt: "2026-10-30T10:00:00Z",
-              },
-              deleted: false,
-              revision: 0,
-              generation: 1,
-              dirty: true,
-            })),
-          });
-          await new Promise<void>((resolve) => {
-            tx.oncomplete = () => resolve();
-          });
-          db.close();
-          window.dispatchEvent(new Event("places-library"));
-        });
-        await expect(page.locator(".place-card")).toHaveCount(20);
+        await seedLibrary(page);
+        const shortcut = page.getByRole("button", { name: "Auto-hide save bar", exact: true });
+        const setting = page.getByRole("switch", { name: "Auto-hide save bar", exact: true });
+        if (desktop) {
+          await expect(shortcut).toBeVisible();
+          await shortcut.hover();
+          await expect(page.getByRole("tooltip", { name: "Auto-hide save bar" })).toHaveCSS(
+            "background-image",
+            /linear-gradient/,
+          );
+          await shortcut.click();
+          await expect(setting).toBeChecked();
+          await expect(setting).toBeFocused();
+          await expect(setting).toHaveAccessibleDescription(/5 seconds/);
+          await setting.uncheck();
+          await page.keyboard.press("Escape");
+          await expect(shortcut).toBeFocused();
+          await page.evaluate(() => (document.activeElement as HTMLElement)?.blur());
+        } else {
+          await expect(shortcut).toHaveCount(0);
+        }
         await page.evaluate(() => window.scrollTo(0, 300));
         await expect(page.locator(".save-dock")).not.toHaveClass(/controls-hidden/);
         await page.evaluate(() => window.scrollTo(0, 0));
-        await page.evaluate(() => window.scrollTo(0, 0));
         await page.getByRole("button", { name: "Settings", exact: true }).click();
-        const setting = page.getByRole("switch", {
-          name: "Auto-hide save bar",
-          exact: true,
-        });
         await expect(setting).not.toBeChecked();
         await setting.check();
         await page.getByRole("button", { name: "Close", exact: true }).click();
