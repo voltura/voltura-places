@@ -32,6 +32,15 @@
       } catch {}
     }
   });
+  window.addEventListener("pageshow", (event) => {
+    if (!event.persisted) {
+      return;
+    }
+    try {
+      theme = localStorage.getItem("places-promo-theme") === "light" ? "light" : "dark";
+      apply();
+    } catch {}
+  });
   apply();
   document.addEventListener("DOMContentLoaded", () => {
     apply();
@@ -40,12 +49,18 @@
       const localized = new URL(languageLink.href);
 
       const updateSection = () => {
-        localized.hash = document.getElementById(location.hash.slice(1)) ? location.hash : "";
+        let id = "";
+        try {
+          id = decodeURIComponent(location.hash.slice(1));
+        } catch {}
+        localized.hash = document.getElementById(id) ? location.hash : "";
         languageLink.href = localized.href;
       };
 
       updateSection();
       window.addEventListener("hashchange", updateSection);
+      window.addEventListener("pageshow", updateSection);
+      languageLink.addEventListener("click", updateSection);
     }
     document.querySelector(".theme-toggle")?.addEventListener("click", () => {
       theme = theme === "dark" ? "light" : "dark";
@@ -57,19 +72,48 @@
     const viewer = document.querySelector(".image-viewer");
     if (viewer?.showModal) {
       const large = viewer.querySelector("img");
+      let hideError;
       for (const link of document.querySelectorAll("a[data-zoom]")) {
         link.addEventListener("click", (event) => {
           if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
             return;
           }
-          event.preventDefault();
+          if (viewer.open) {
+            return;
+          }
+          document.querySelector("[data-viewer-error]").textContent = "";
           large.alt = link.querySelector("img").alt;
           large.src = link.href;
-          viewer.showModal();
+          try {
+            viewer.showModal();
+          } catch {
+            large.removeAttribute("src");
+
+            return;
+          }
+          event.preventDefault();
         });
       }
       viewer.addEventListener("click", () => viewer.close());
-      viewer.addEventListener("close", () => large.removeAttribute("src"));
+      viewer.addEventListener("close", () => {
+        if (!viewer.open) {
+          large.removeAttribute("src");
+        }
+      });
+      large.addEventListener("error", () => {
+        if (viewer.open && large.hasAttribute("src") && large.complete && !large.naturalWidth) {
+          viewer.close();
+          const notice = document.querySelector("[data-viewer-error]");
+          clearTimeout(hideError);
+          hideError = setTimeout(() => {
+            notice.textContent = "";
+          }, 6000);
+          notice.textContent =
+            document.documentElement.lang === "sv"
+              ? "Det gick inte att öppna bilden. Försök igen."
+              : "Could not open this image. Try again.";
+        }
+      });
     }
     const tour = document.querySelector(".tour-phone");
     const choices = document.querySelectorAll(".tour-choice");
@@ -82,9 +126,10 @@
         const screen = tour.querySelector("img");
         screen.src = choice.href;
         screen.alt = choice.dataset.description;
-        screen.animate([{ opacity: 0.55 }, { opacity: 1 }], { duration: 240 });
+        screen.animate?.([{ opacity: 0.55 }, { opacity: 1 }], { duration: 240 });
         tour.href = choice.href;
         tour.setAttribute("aria-label", viewer.getAttribute("aria-label") + " · " + screen.alt);
+        document.querySelector("[data-tour-description]").textContent = screen.alt;
         for (const option of choices) {
           option.removeAttribute("aria-current");
         }
@@ -107,7 +152,10 @@
         }
         for (const image of showcase.querySelectorAll(".theme-phone img")) {
           image.src = mode === "light" ? image.dataset.lightSrc : image.dataset.darkSrc;
-          image.closest("a").href = image.src;
+          const link = image.closest("a");
+          link.href = image.src;
+          image.alt = link.dataset.label + " · " + button.textContent;
+          link.setAttribute("aria-label", viewer.getAttribute("aria-label") + " · " + image.alt);
         }
       });
     }

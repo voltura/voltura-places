@@ -1,6 +1,6 @@
 import { loadGeometry } from "./route-geometry";
 import { visitOwner } from "../../shared/visits";
-import { readWorkspace, exportBackup, type Workspace } from "./library";
+import { validateBackupRoutes, readWorkspace, exportBackup, type Workspace } from "./library";
 import { loadPhoto } from "./photos";
 
 export async function exportWithPhotos(workspace: Workspace, isCurrent = () => true) {
@@ -54,7 +54,23 @@ export async function exportWithPhotos(workspace: Workspace, isCurrent = () => t
     }
   }
 
-  return exportBackup(workspace, photos, personal.records, geometry);
+  if (!isCurrent()) {
+    throw new Error("accountChanged");
+  }
+  const backup = exportBackup(workspace, photos, personal.records, geometry);
+  try {
+    await validateBackupRoutes(backup, isCurrent);
+  } catch (error) {
+    if (!isCurrent()) {
+      throw new Error("accountChanged");
+    }
+    if (error instanceof Error && error.message === "routeQuota") {
+      throw error;
+    }
+    throw new Error("invalidGeometry");
+  }
+
+  return backup;
 }
 
 async function jpegDataURL(blob: Blob) {

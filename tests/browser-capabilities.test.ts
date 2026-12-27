@@ -1,6 +1,39 @@
 import { expect, test, vi } from "vitest";
-import { createInstallation, appleInstallBrowser } from "../src/client/foundation/installation";
+import {
+  createInstallation,
+  appleInstallBrowser,
+  manualInstallBrowser,
+} from "../src/client/foundation/installation";
 import { shareOrCopy } from "../src/client/foundation/sharing";
+
+test.each([
+  "Android Chrome/120.0 Instagram",
+  "Chrome/120.0 Electron/29",
+  "Chrome/120.0 YaBrowser/22.0",
+  "Android Chrome/120.0 HuaweiBrowser/10.0",
+])("no Chrome menu in %s", (userAgent) => {
+  expect(manualInstallBrowser({ userAgent })).toBe("other");
+});
+
+test("fullscreen content retains install offers and a consumed prompt cannot be reused", async () => {
+  const document = Object.assign(new EventTarget(), { fullscreenElement: {} });
+  const win = Object.assign(new EventTarget(), {
+    document,
+    matchMedia: (query: string) =>
+      Object.assign(new EventTarget(), { matches: query.includes("fullscreen") }),
+  });
+  const installation = createInstallation(win as unknown as Window, {} as Navigator);
+  const event = Object.assign(new Event("beforeinstallprompt", { cancelable: true }), {
+    prompt: vi.fn(async () => {}),
+    userChoice: Promise.resolve({ outcome: "dismissed" }),
+  });
+  win.dispatchEvent(event);
+  expect(installation.getSnapshot().available).toBe(true);
+  await installation.install();
+  win.dispatchEvent(event);
+  expect(installation.getSnapshot().available).toBe(false);
+  installation.dispose();
+});
 
 test("a fresh browser install offer can supersede an unresolved prompt without inheriting its error", async () => {
   const display = Object.assign(new EventTarget(), { matches: false });

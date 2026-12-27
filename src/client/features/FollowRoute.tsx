@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import type { PlaceRecord } from "../../shared/model";
 import type { RouteGeometry } from "../../shared/routes";
 import type { Message } from "../foundation/i18n";
+import { watchGeometry } from "../foundation/route-store";
 import { loadGeometry } from "../foundation/route-geometry";
 import { followLocation, type FollowLocation } from "../foundation/route-following";
 import { indexPath, pathProgress } from "../foundation/route-progress";
@@ -84,6 +85,21 @@ export function FollowRoute({
       active = false;
     };
   }, [workspace, geometryId, attempt, example]);
+  useEffect(() => {
+    if (!failed || example) {
+      return;
+    }
+
+    const retry = () => setAttempt((previous) => previous + 1);
+
+    const stop = watchGeometry(workspace, geometryId, retry);
+    window.addEventListener("online", retry);
+
+    return () => {
+      stop();
+      window.removeEventListener("online", retry);
+    };
+  }, [failed, workspace, geometryId, example]);
   const path = useMemo(() => (geometry ? indexPath(geometry) : null), [geometry]);
   const progress = useMemo(
     () =>
@@ -121,7 +137,11 @@ export function FollowRoute({
           <span>{formatAccuracy(location.position.coords.accuracy, units)}</span>
         )}
         {["denied", "unavailable", "stale"].includes(location.status) && (
-          <button className="button outline" onClick={() => locator.current?.retry()}>
+          <button
+            className="button outline"
+            aria-description={t(status[location.status])}
+            onClick={() => locator.current?.retry()}
+          >
             {t("retry")}
           </button>
         )}
@@ -147,7 +167,9 @@ export function FollowRoute({
                 max={progress.total}
                 aria-label={t("progressEstimate")}
                 data-tooltip={t("progressEstimate")}
-                aria-valuetext={distance(progress.along) + " · " + distance(progress.total)}
+                aria-valuetext={t("countOf")
+                  .replace("{used}", distance(progress.along))
+                  .replace("{total}", distance(progress.total))}
               />
             </>
           ) : (
@@ -171,7 +193,11 @@ export function FollowRoute({
       {failed ? (
         <div className="stack" role="alert">
           <p>{t("followGeometryFailed")}</p>
-          <button className="button outline" onClick={() => setAttempt((value) => value + 1)}>
+          <button
+            className="button outline"
+            aria-description={t("followGeometryFailed")}
+            onClick={() => setAttempt((value) => value + 1)}
+          >
             {t("retry")}
           </button>
         </div>

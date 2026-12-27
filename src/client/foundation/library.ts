@@ -738,17 +738,14 @@ export function exportBackup(
   });
 }
 
-export async function importBackup(
-  key: string,
-  input: unknown,
-  replace = false,
-  isCurrent = () => true,
-) {
-  if (!isCurrent()) {
-    throw new Error("accountChanged");
+export async function validateBackupRoutes(b: Backup, isCurrent = () => true) {
+  const neededGeometry = new Map<string, NonNullable<Backup["routes"]>>();
+  for (const route of b.routes ?? []) {
+    const id = route.value.geometryId;
+    const items = neededGeometry.get(id) ?? [];
+    items.push(route);
+    neededGeometry.set(id, items);
   }
-  const b = parseBackupManifest(input);
-  const neededGeometry = new Map((b.routes ?? []).map((r) => [r.value.geometryId, r.value]));
   if (
     neededGeometry.size !== (b.geometry?.length ?? 0) ||
     new Set(b.geometry?.map((g) => g.id)).size !== (b.geometry?.length ?? 0)
@@ -758,6 +755,9 @@ export async function importBackup(
   const paths = [];
   let geometryBytes = 0;
   for (const attachment of b.geometry ?? []) {
+    if (!isCurrent()) {
+      throw new Error("accountChanged");
+    }
     let checked;
     try {
       checked = await canonicalGeometry(JSON.parse(attachment.data));
@@ -773,9 +773,8 @@ export async function importBackup(
     if (geometryBytes > ROUTE_QUOTA) {
       throw new Error("routeQuota");
     }
-    for (const route of b.routes ?? []) {
+    for (const route of neededGeometry.get(id)!) {
       if (
-        route.value.geometryId === checked.id &&
         Object.entries(checked.summary).some(
           ([key, value]) => !sameValue(value, route.value[key as keyof typeof route.value]),
         )
@@ -784,6 +783,37 @@ export async function importBackup(
       }
     }
   }
+  if (!isCurrent()) {
+    throw new Error("accountChanged");
+  }
+
+  return paths;
+}
+
+export async function importBackup(
+  key: string,
+  input: unknown,
+  replace = false,
+  isCurrent = () => true,
+  reviewedRecords?: LocalRecord[],
+) {
+  if (!isCurrent()) {
+    throw new Error("accountChanged");
+  }
+
+  const checkReview = (w: Workspace) => {
+    if (
+      replace &&
+      reviewedRecords &&
+      (w.records.length !== reviewedRecords.length ||
+        w.records.some((r, i) => !sameValue(r, reviewedRecords[i])))
+    ) {
+      throw new Error("backupChanged");
+    }
+  };
+
+  const b = parseBackupManifest(input);
+  const paths = await validateBackupRoutes(b, isCurrent);
   const prepared = [];
   for (const item of b.photos ?? []) {
     if (!isCurrent()) {
@@ -795,6 +825,7 @@ export async function importBackup(
     throw new Error("accountChanged");
   }
   const existingWorkspace = await readWorkspace(key);
+  checkReview(existingWorkspace);
   if (existingWorkspace.flight || existingWorkspace.deferredFlights?.length) {
     throw new Error("syncBusy");
   }
@@ -837,6 +868,7 @@ export async function importBackup(
         if (w.flight || w.deferredFlights?.length) {
           throw new Error("syncBusy");
         }
+        checkReview(w);
         personalVisits.push(...applyImport(w, b, replace, placeRemaps, visitImports));
       },
       { isCurrent, personalVisit: personalVisits, preservePersonalVisits: !replace, resetVisits },
@@ -904,6 +936,7 @@ export async function importBackup(
     }
     // applyImport replaces records through recordBatch; checking a shallow
     // workspace projection does not mutate persisted records or their values.
+    checkReview(w);
     const planned = { ...w };
     const visits = applyImport(planned, b, replace, placeRemaps, visitImports);
     enforceCapacity(planned);
@@ -936,6 +969,7 @@ export async function importBackup(
         if (w.importLease?.token !== token) {
           throw new Error("syncBusy");
         }
+        checkReview(w);
         personalVisits.push(...applyImport(w, b, replace, placeRemaps, visitImports));
         delete w.importLease;
       },

@@ -2,7 +2,12 @@ import "fake-indexeddb/auto";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { canonicalGeometry, acceptedRouteFix, type RouteGeometry } from "../src/shared/routes";
 import { routeSchema, type Entity } from "../src/shared/model";
-import { putGeometry, getGeometry } from "../src/client/foundation/route-store";
+import { readCachedGeometry, loadGeometry } from "../src/client/foundation/route-geometry";
+import {
+  storeValidatedGeometry,
+  putGeometry,
+  getGeometry,
+} from "../src/client/foundation/route-store";
 import {
   startRouteRecording,
   readRouteDraft,
@@ -19,7 +24,7 @@ import {
   changeWorkspace,
 } from "../src/client/foundation/library";
 import { exportWithPhotos } from "../src/client/foundation/photo-backup";
-import { saveRouteSnapshot } from "../src/client/foundation/route-sharing";
+import { fetchRouteShare, saveRouteSnapshot } from "../src/client/foundation/route-sharing";
 import { visitStatuses } from "../src/shared/visits";
 import { entityLimits } from "../src/shared/limits";
 import { livePlaces, selectPlaces } from "../src/client/foundation/library-selectors";
@@ -465,6 +470,9 @@ test("a fetched route snapshot saves offline, retries without duplicates and hon
   vi.stubGlobal("fetch", fetch);
   await saveRouteSnapshot(destination, id, snapshot, () => true);
   await saveRouteSnapshot(destination, id, snapshot, () => true);
+  await expect(saveRouteSnapshot(destination, id, snapshot, () => false)).rejects.toThrow(
+    "accountChanged",
+  );
   const stored = await readWorkspace(destination);
   expect(livePlaces(stored)).toHaveLength(1);
   expect(visitStatuses(stored.records, destination).size).toBe(0);
@@ -473,6 +481,30 @@ test("a fetched route snapshot saves offline, retries without duplicates and hon
   const cancelled = crypto.randomUUID();
   await expect(saveRouteSnapshot(cancelled, id, snapshot, () => false)).rejects.toThrow();
   expect(livePlaces(await readWorkspace(cancelled))).toHaveLength(0);
+});
+
+test("shared preview validates optional photos and bounds path work before decoding points", async () => {
+  const item = await route(crypto.randomUUID());
+  const snapshot = {
+    version: 1,
+    category: { name: "Trail", color: "green" },
+    route: item.value,
+    geometry,
+  };
+  const controller = new AbortController();
+  const remote = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ ...snapshot, photo: "" }))
+    .mockResolvedValueOnce(
+      Response.json({ ...snapshot, geometry: { version: 1, segments: [Array(10001).fill(null)] } }),
+    )
+    .mockResolvedValueOnce(Response.json(snapshot));
+  vi.stubGlobal("fetch", remote);
+  await expect(fetchRouteShare("a".repeat(64))).rejects.toThrow();
+  await expect(fetchRouteShare("a".repeat(64))).rejects.toThrow("invalidGeometry");
+  await expect(fetchRouteShare("a".repeat(64), controller.signal)).resolves.toEqual(snapshot);
+  controller.abort();
+  expect(remote.mock.calls[2][1].signal.aborted).toBe(true);
 });
 
 test("v3 backups round-trip geometry/status and reject forged summaries before writing", async () => {
@@ -494,6 +526,46 @@ test("v3 backups round-trip geometry/status and reject forged summaries before w
   await expect(importBackup(rejected, forged)).rejects.toThrow("invalidImport");
   expect(livePlaces(await readWorkspace(rejected))).toHaveLength(0);
   expect(await getGeometry(rejected, item.value.geometryId)).toBeUndefined();
+});
+
+test("replace rejects a changed review snapshot without removing intervening edits", async () => {
+  const target = crypto.randomUUID();
+  const original = await readWorkspace(target);
+  const backup = await exportWithPhotos(original);
+  const item = await route(target);
+  await saveEntity(target, item);
+  const changed = await readWorkspace(target);
+  await expect(importBackup(target, backup, true, () => true, original.records)).rejects.toThrow(
+    "backupChanged",
+  );
+  expect((await readWorkspace(target)).records).toEqual(changed.records);
+  await importBackup(target, backup, true, () => true, changed.records);
+  expect(livePlaces(await readWorkspace(target))).toHaveLength(0);
+});
+
+test("path cache rejects mismatched bytes and accepts a verified repair", async () => {
+  const target = crypto.randomUUID();
+  const checked = await canonicalGeometry(geometry);
+  await storeValidatedGeometry(target, [{ ...checked, canonical: "{}" }], () => true);
+  await expect(loadGeometry(target, checked.id)).rejects.toThrow("invalidGeometry");
+  expect(await readCachedGeometry(target, checked.id)).toBeNull();
+  vi.stubGlobal("navigator", { locks, onLine: true });
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(geometry)));
+  expect(await loadGeometry(target, checked.id)).toEqual(geometry);
+  expect(await readCachedGeometry(target, checked.id)).toEqual(geometry);
+});
+
+test("export rejects inconsistent summary metadata", async () => {
+  const target = crypto.randomUUID();
+  const item = await route(target);
+  await saveEntity(target, item);
+  const snapshot = await readWorkspace(target);
+  const record = snapshot.records.find((r) => r.id === item.id);
+  if (!record || record.kind !== "route" || record.deleted) {
+    throw new Error("Missing test route");
+  }
+  record.value.distance++;
+  await expect(exportWithPhotos(snapshot)).rejects.toThrow("invalidGeometry");
 });
 
 test("routes share live capacity with places and category deletion reassigns them", async () => {

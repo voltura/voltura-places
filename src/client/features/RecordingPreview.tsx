@@ -1,4 +1,4 @@
-import { geometryUsage } from "../foundation/route-store";
+import { geometryUsage, watchGeometry } from "../foundation/route-store";
 import { formatAccuracy, formatDistance, type DistanceUnits } from "../foundation/distance";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { Map } from "lucide-react";
@@ -35,16 +35,33 @@ export function RecordingPreview({
 }) {
   const { id, workspace, count, startedAt } = draft;
   const [space, setSpace] = useState<number | null>(null);
+  const [usageFailed, setUsageFailed] = useState(false);
+  const [refresh, refetch] = useState(0);
+  useEffect(() => {
+    const stop = watchGeometry(workspace, null, () => refetch((x) => x + 1));
+
+    const focus = () => refetch((x) => x + 1);
+
+    window.addEventListener("focus", focus);
+
+    return () => {
+      stop();
+      window.removeEventListener("focus", focus);
+    };
+  }, [workspace]);
   useEffect(() => {
     let current = true;
+    setSpace(null);
     void geometryUsage(workspace).then(
       (used) => {
         if (current) {
+          setUsageFailed(false);
           setSpace(Math.min(ROUTE_BYTES, ROUTE_QUOTA - used));
         }
       },
       () => {
         if (current) {
+          setUsageFailed(true);
           setSpace(null);
         }
       },
@@ -53,15 +70,17 @@ export function RecordingPreview({
     return () => {
       current = false;
     };
-  }, [workspace, active]);
+  }, [workspace, active, refresh]);
   const remainingBytes = Math.max(0, (space ?? ROUTE_BYTES) - (draft.bytes ?? 32));
-  const lowBytes = remainingBytes < ROUTE_BYTES * 0.05;
+  const lowBytes = space !== null && remainingBytes < ROUTE_BYTES * 0.05;
   const lowPoints = count >= ROUTE_POINTS - 250;
   const [snapshot, setSnapshot] = useState<{ id: string; geometry: RouteGeometry } | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [retry, requestRetry] = useState(0);
   useEffect(() => {
     let current = true;
+    setFailed(false);
     if (count) {
       void draftGeometry({ id })
         .then((geometry) => {
@@ -72,6 +91,7 @@ export function RecordingPreview({
         })
         .catch(() => {
           if (current) {
+            setSnapshot(null);
             setFailed(true);
           }
         });
@@ -80,8 +100,8 @@ export function RecordingPreview({
     return () => {
       current = false;
     };
-  }, [id, workspace, count]);
-  const geometry = snapshot?.id === id ? snapshot.geometry : null;
+  }, [id, workspace, count, retry]);
+  const geometry = count && snapshot?.id === id ? snapshot.geometry : null;
   const mapData = useMemo(() => {
     if (!geometry?.segments.length) {
       return null;
@@ -115,7 +135,14 @@ export function RecordingPreview({
   const placeholder = (
     <div className="recording-map-placeholder">
       <Map size={30} aria-hidden="true" />
-      <p>{t(failed ? "mapModuleUnavailable" : count ? "working" : "routePreviewEmpty")}</p>
+      <p role={failed ? "alert" : undefined}>
+        {t(failed ? "routePreviewFailed" : count ? "working" : "routePreviewEmpty")}
+      </p>
+      {failed && (
+        <button className="button outline" onClick={() => requestRetry((n) => n + 1)}>
+          {t("retry")}
+        </button>
+      )}
     </div>
   );
 
@@ -128,6 +155,11 @@ export function RecordingPreview({
             ? t("routeStartRecorded")
             : `${count} ${t("routePointsRecorded")}`}
       </p>
+      {usageFailed && (
+        <p className="error" role="status">
+          {t("spaceFailure")}
+        </p>
+      )}
       <div className="recording-metrics">
         {!active && (
           <span>

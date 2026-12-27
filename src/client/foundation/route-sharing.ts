@@ -15,22 +15,24 @@ export const routeSnapshotSchema = z
     route: routeSchema,
     category: categorySchema,
     geometry: geometrySchema,
-    photo: z.string().max(350000).optional(),
+    photo: z.string().min(1).max(350000).optional(),
   })
   .strict();
 export type RouteSnapshot = z.infer<typeof routeSnapshotSchema>;
 
-export async function fetchRouteShare(token: string) {
+export async function fetchRouteShare(token: string, signal?: AbortSignal) {
   const response = await fetch("/api/v1/route-share", {
     credentials: "omit",
     cache: "no-store",
     redirect: "error",
     mode: "same-origin",
     headers: { "X-Places-Route-Token": token },
-    signal: AbortSignal.timeout(20000),
+    signal: signal
+      ? AbortSignal.any([signal, AbortSignal.timeout(20000)])
+      : AbortSignal.timeout(20000),
   });
   if (!response.ok) {
-    void response.body?.cancel();
+    void response.body?.cancel().catch(() => {});
     throw new Error("invalidShare");
   }
   const reader = response.body?.getReader();
@@ -52,15 +54,16 @@ export async function fetchRouteShare(token: string) {
       size += value.length;
     }
   } catch (error) {
-    await reader.cancel().catch(() => {});
+    void reader.cancel().catch(() => {});
     throw error;
   } finally {
     reader.releaseLock();
   }
-  const snapshot = routeSnapshotSchema.parse(
-    JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(0, size))),
+  const input = JSON.parse(
+    new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(0, size)),
   );
-  const geometry = await canonicalGeometry(snapshot.geometry);
+  const geometry = await canonicalGeometry(input?.geometry);
+  const snapshot = routeSnapshotSchema.parse(input);
   if (
     Boolean(snapshot.photo) !== Boolean(snapshot.route.photoId) ||
     geometry.id !== snapshot.route.geometryId ||
@@ -97,7 +100,13 @@ export async function saveRouteSnapshot(
   snapshot: RouteSnapshot,
   isCurrent: () => boolean,
 ) {
+  if (!isCurrent()) {
+    throw new Error("accountChanged");
+  }
   const preview = await readWorkspace(workspace);
+  if (!isCurrent()) {
+    throw new Error("accountChanged");
+  }
   const photoId = snapshot.photo ? id : null;
   const categoryId = "shared-" + (await digest(JSON.stringify(snapshot.category)));
 
@@ -123,6 +132,9 @@ export async function saveRouteSnapshot(
     });
   };
 
+  if (!isCurrent()) {
+    throw new Error("accountChanged");
+  }
   if (insert(preview) === false) {
     return;
   }

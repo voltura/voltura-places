@@ -31,7 +31,7 @@ test("localhost promo uses local data, rejects out-of-range dates and synchroniz
       json: {
         version: 1,
         generatedAt: Number.MAX_SAFE_INTEGER,
-        activityStartedAt: Date.now(),
+        activityStartedAt: Date.now() - 86400000,
         activeNow: 1,
         activeToday: 1,
         active30Days: 1,
@@ -49,6 +49,43 @@ test("localhost promo uses local data, rejects out-of-range dates and synchroniz
   await other.locator(".theme-toggle").click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await expect(page.locator(".footer-brand")).toHaveAttribute("href", "./");
+});
+
+test("usage rejects contradictory totals and clears obsolete history on failure", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const data = {
+    version: 1,
+    generatedAt: Date.now(),
+    activityStartedAt: Date.now() - 86400000,
+    activeNow: 3,
+    activeToday: 4,
+    active30Days: 5,
+    registeredAccounts: 1,
+    cloudPlaces: 4,
+    averagePersonalPlaces: 3,
+  };
+  await page.route("**/api/v1/statistics", (route) => route.fulfill({ json: data }));
+  await page.goto("http://127.0.0.1:5175/places/stats.html");
+  const history = page.locator("[data-activity-start]");
+  await expect(history).toContainText("Activity history since");
+  data.active30Days = 1;
+  await page.clock.fastForward(61000);
+  await expect(page.locator("[data-usage]")).toHaveAttribute("data-state", "unavailable");
+  await expect(history).toBeEmpty();
+});
+
+test("promo preserves escaped section links and re-reads the theme after browser history restoration", async ({
+  page,
+}) => {
+  await page.goto("http://127.0.0.1:5175/places/#%73haring");
+  await expect(page.locator(".language")).toHaveAttribute("href", /#%73haring$/);
+  await page.evaluate(() => {
+    localStorage.setItem("places-promo-theme", "light");
+    window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+  });
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
 });
 
 test("activity opt-out clears the browser ID and survives reload", async ({ page }) => {
@@ -85,7 +122,7 @@ for (const language of ["en", "sv"]) {
           json: {
             version: 1,
             generatedAt: Date.now(),
-            activityStartedAt: Date.now(),
+            activityStartedAt: Date.now() - 86400000,
             activeNow: 7,
             activeToday: 25,
             active30Days: 123,

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { validPosition } from "../foundation/location-review";
+import { deviceLocation, validPosition } from "../foundation/location-review";
 
 // Session-only location: never infer the user's position from a saved place.
 export function useCurrentPosition() {
@@ -33,6 +33,7 @@ export function useCurrentPosition() {
 
   useEffect(() => {
     let active = true;
+    const geo = deviceLocation();
     let generation = 0;
     let permission: PermissionStatus | undefined;
     let poll: ReturnType<typeof setInterval> | undefined;
@@ -44,6 +45,9 @@ export function useCurrentPosition() {
     };
 
     const update = () => {
+      if (!active) {
+        return;
+      }
       stop();
       if (document.hidden || permission?.state !== "granted") {
         rememberPosition(null);
@@ -53,6 +57,14 @@ export function useCurrentPosition() {
       const request = generation;
 
       const locate = () => {
+        if (!active || generation !== request) {
+          return;
+        }
+        if (document.hidden || permission?.state !== "granted") {
+          update();
+
+          return;
+        }
         const attempt = ++locationRequest.current;
 
         const isCurrent = () =>
@@ -65,7 +77,12 @@ export function useCurrentPosition() {
         };
 
         try {
-          navigator.geolocation.getCurrentPosition(
+          if (!geo) {
+            failed();
+
+            return;
+          }
+          geo.getCurrentPosition(
             (next) => {
               if (isCurrent()) {
                 rememberPosition(next);
@@ -84,20 +101,26 @@ export function useCurrentPosition() {
     };
 
     // Save position can supply a fix even without a usable Permissions API.
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted) {
+        update();
+      }
+    };
+
+    window.addEventListener("pageshow", restore);
     document.addEventListener("visibilitychange", update);
     // Querying permission never opens the browser's location prompt.
-    if (
-      typeof navigator.geolocation?.getCurrentPosition === "function" &&
-      typeof navigator.permissions?.query === "function"
-    ) {
+    if (geo) {
       void Promise.resolve()
-        .then(() => navigator.permissions.query({ name: "geolocation" }))
+        .then(() => navigator.permissions?.query?.({ name: "geolocation" }))
         .then((result) => {
-          if (!active) {
+          if (!active || !result) {
             return;
           }
           permission = result;
-          permission.addEventListener?.("change", update);
+          try {
+            permission.addEventListener?.("change", update);
+          } catch {}
           update();
         })
         .catch(() => {});
@@ -107,7 +130,10 @@ export function useCurrentPosition() {
       active = false;
       stop();
       clearTimeout(expiry.current);
-      permission?.removeEventListener?.("change", update);
+      try {
+        permission?.removeEventListener?.("change", update);
+      } catch {}
+      window.removeEventListener("pageshow", restore);
       document.removeEventListener("visibilitychange", update);
     };
   }, [rememberPosition]);
@@ -117,8 +143,10 @@ export function useCurrentPosition() {
       return;
     }
 
+    let active = true;
+
     const release = () => {
-      if (!readingList()) {
+      if (active && !readingList()) {
         setListPosition(position);
       }
     };
@@ -140,6 +168,7 @@ export function useCurrentPosition() {
     release();
 
     return () => {
+      active = false;
       for (const name of events) {
         document.removeEventListener(name, afterMove, true);
       }

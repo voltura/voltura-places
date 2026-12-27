@@ -21,9 +21,9 @@ const database = localDatabase<RouteDB>("voltura-places-routes", 1, (db) => {
 
 const channel = openChannel("places-route-files");
 
-export function watchGeometry(workspace: string, id: string, refresh: () => void) {
+export function watchGeometry(workspace: string, id: string | null, refresh: () => void) {
   const receive = (data: { workspace?: string; id?: string }) => {
-    if (data?.workspace === workspace && data.id === id) {
+    if (data?.workspace === workspace && (id === null || data.id === id)) {
       refresh();
     }
   };
@@ -93,8 +93,18 @@ export async function storeValidatedGeometry(
     let total = 0;
     let cursor = await tx.store.index("workspace").openCursor(workspace);
     while (cursor) {
-      total += cursor.value.bytes;
-      pending.delete(cursor.value.id);
+      const existing = cursor.value;
+      const path = pending.get(existing.id);
+      if (path && (path.canonical !== existing.canonical || path.bytes !== existing.bytes)) {
+        // A validated copy can repair damaged cached bytes with the same content ID.
+        if (!isCurrent()) {
+          throw new Error("accountChanged");
+        }
+        await cursor.delete();
+      } else {
+        total += existing.bytes;
+        pending.delete(existing.id);
+      }
       cursor = await cursor.continue();
     }
     for (const path of pending.values()) {

@@ -15,6 +15,9 @@ for (const lang of ["en", "sv"] as const) {
       const tour = page.locator(".tour-phone");
       const choices = page.locator(".tour-choice");
       const viewer = page.locator(".image-viewer");
+      await tour.evaluate((el) =>
+        Object.defineProperty(el.querySelector("img"), "animate", { value: undefined }),
+      );
       await expect(choices).toHaveCount(3);
       for (const [index, name] of ["gallery", "filters", "follow"].entries()) {
         const choice = choices.nth(index);
@@ -24,6 +27,7 @@ for (const lang of ["en", "sv"] as const) {
         const src = (await choice.getAttribute("href"))!;
         expect(src).toContain(name + "-" + lang + ".");
         await expect(tour.locator("img")).toHaveAttribute("alt", alt);
+        await expect(page.locator("[data-tour-description]")).toHaveText(alt);
         await expect(tour).toHaveJSProperty("href", new URL(src, path).href);
         await tour.click();
         await expect(viewer).toBeVisible();

@@ -1,3 +1,4 @@
+import { categoryFilter } from "../foundation/library-selectors";
 import { collectionKey } from "../../shared/model";
 import { useRouteFollowing } from "./useRouteFollowing";
 import { FollowRoute } from "../features/FollowRoute";
@@ -316,7 +317,11 @@ export function App() {
     currentPosition: listPosition,
   });
   useEffect(() => {
-    if (workspace && filter !== "all" && !categories.some((category) => category.id === filter)) {
+    if (
+      workspace &&
+      filter !== "all" &&
+      !categories.some((category) => categoryFilter(category.id) === filter)
+    ) {
       setFilter("all");
     }
   }, [workspace, categories, filter, setFilter]);

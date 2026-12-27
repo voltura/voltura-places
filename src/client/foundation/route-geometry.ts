@@ -9,6 +9,25 @@ export async function loadGeometry(
   id: string,
   isCurrent = () => true,
 ): Promise<RouteGeometry> {
+  const cached = await readCachedGeometry(workspace, id, isCurrent);
+  if (!isCurrent()) {
+    throw new Error("accountChanged");
+  }
+  if (cached) {
+    return cached;
+  }
+  if (cached === null && (workspace === "guest" || !navigator.onLine)) {
+    throw new Error("invalidGeometry");
+  }
+  if (workspace === "guest" || !navigator.onLine) {
+    throw new Error("geometryUnavailable");
+  }
+
+  return sharedGeometry(workspace, id, isCurrent);
+}
+
+// A damaged cache entry is not available offline. Only a verified copy may replace it.
+export async function readCachedGeometry(workspace: string, id: string, isCurrent = () => true) {
   if (!isCurrent()) {
     throw new Error("accountChanged");
   }
@@ -17,13 +36,23 @@ export async function loadGeometry(
     throw new Error("accountChanged");
   }
   if (cached) {
-    return JSON.parse(cached.canonical);
-  }
-  if (workspace === "guest" || !navigator.onLine) {
-    throw new Error("geometryUnavailable");
+    let value: Awaited<ReturnType<typeof canonicalGeometry>>;
+    try {
+      value = await canonicalGeometry(JSON.parse(cached.canonical));
+      if (value.id !== id) {
+        throw new Error("invalidGeometry");
+      }
+    } catch {
+      return null;
+    }
+    if (!isCurrent()) {
+      throw new Error("accountChanged");
+    }
+
+    return value.geometry;
   }
 
-  return sharedGeometry(workspace, id, isCurrent);
+  return undefined;
 }
 
 const sharedGeometry = attachmentDownload((workspace, id, current) =>
@@ -68,9 +97,22 @@ async function downloadGeometry(
     headers: workspaceHeaders(workspace),
     signal: AbortSignal.timeout(20000),
   });
+  if (!isCurrent()) {
+    void response.body?.cancel().catch(() => {});
+    throw new Error("accountChanged");
+  }
   if (!response.ok) {
-    void response.body?.cancel();
-    throw new ApiError(response.status, "geometryUnavailable");
+    void response.body?.cancel().catch(() => {});
+    throw new ApiError(
+      response.status,
+      response.status === 401
+        ? "signInAgain"
+        : response.status === 403
+          ? "familyAccessEnded"
+          : response.status === 409
+            ? "accountChanged"
+            : "geometryUnavailable",
+    );
   }
   const reader = response.body?.getReader();
   if (!reader) {
@@ -94,7 +136,7 @@ async function downloadGeometry(
       offset += value.length;
     }
   } catch (error) {
-    await reader.cancel().catch(() => {});
+    void reader.cancel().catch(() => {});
     throw error;
   } finally {
     reader.releaseLock();
@@ -108,7 +150,9 @@ async function downloadGeometry(
     // Invalid UTF-8 also throws TypeError, which fetch uses for network loss.
     throw new Error("invalidGeometry");
   }
-  const validated = await canonicalGeometry(input);
+  const validated = await canonicalGeometry(input).catch(() => {
+    throw new Error("invalidGeometry");
+  });
   if (validated.id !== id) {
     throw new Error("invalidGeometry");
   }
@@ -133,10 +177,11 @@ export async function uploadGeometry(workspace: string, id: string, isCurrent = 
     body: JSON.stringify(geometry),
   });
   if (!isCurrent()) {
+    void response.body?.cancel().catch(() => {});
     throw new Error("accountChanged");
   }
   if (!response.ok) {
-    void response.body?.cancel();
+    void response.body?.cancel().catch(() => {});
     throw new ApiError(
       response.status,
       response.status === 413 ? "routeQuota" : "geometryUnavailable",

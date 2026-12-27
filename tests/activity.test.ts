@@ -118,6 +118,40 @@ test("blocked storage and request failures are tolerated; cleanup stops timers",
   expect(request).toHaveBeenCalledTimes(2);
 });
 
+test("an earlier queued opt-in cannot undo a local opt-out after a write failure", async () => {
+  const { startActivityReporting, setActivityEnabled, activityEnabled } =
+    await import("../src/client/foundation/activity");
+  data.set("places-activity-enabled", "true");
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => data.get(key),
+    setItem() {
+      throw Error("quota");
+    },
+    removeItem: (key: string) => data.delete(key),
+  });
+  const request = vi.fn<typeof fetch>().mockResolvedValue(new Response("{}"));
+  stops.push(startActivityReporting(request));
+  setActivityEnabled(false);
+  win.dispatchEvent(
+    Object.assign(new Event("storage"), { key: "places-activity-enabled", newValue: "true" }),
+  );
+  expect(activityEnabled()).toBe(false);
+  await vi.advanceTimersByTimeAsync(61000);
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
+test("reporting can recover from ignored aborts and cached navigation", async () => {
+  const { startActivityReporting } = await import("../src/client/foundation/activity");
+  const request = vi.fn<typeof fetch>().mockImplementation(() => new Promise(() => {}));
+  stops.push(startActivityReporting(request));
+  await vi.advanceTimersByTimeAsync(60001);
+  expect(request).toHaveBeenCalledTimes(2);
+  win.dispatchEvent(new Event("pagehide"));
+  expect(request.mock.calls[1][1]?.signal?.aborted).toBe(true);
+  win.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+  expect(request).toHaveBeenCalledTimes(3);
+});
+
 test("opt-out wins when storage can be read but writes fail", async () => {
   data.set("places-activity-enabled", "true");
   vi.stubGlobal("localStorage", {

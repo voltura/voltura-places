@@ -4,11 +4,22 @@ export type LocationReviewState = {
   error: "gpsDenied" | "gpsTimeout" | "gpsUnavailable" | "gpsUnsupported" | null;
 };
 
+export function deviceLocation(): Geolocation | undefined {
+  try {
+    return typeof navigator === "undefined" ? undefined : navigator.geolocation;
+  } catch {
+    return undefined;
+  }
+}
+
 export const freshPosition = (position: GeolocationPosition | null, now = Date.now()) =>
-  !!position && now - position.timestamp <= 15000 && position.timestamp <= now + 5000;
+  !!position &&
+  Number.isFinite(position.timestamp) &&
+  now - position.timestamp <= 15000 &&
+  position.timestamp <= now + 5000;
 
 export const validPosition = (position: GeolocationPosition) => {
-  const c = position.coords;
+  const c = position?.coords;
 
   return (
     !!c &&
@@ -31,7 +42,7 @@ export const accuracyLevel = (metres: number) =>
 export function refineLocation(
   accuracy: number,
   onImprovement: (position: GeolocationPosition) => void,
-  geo = navigator.geolocation,
+  geo = deviceLocation(),
 ) {
   if (accuracy === 0) {
     return () => {};
@@ -57,7 +68,7 @@ export function refineLocation(
 
 export function watchLocation(
   onState: (state: LocationReviewState) => void,
-  geo = navigator.geolocation,
+  geo = deviceLocation(),
 ) {
   let active = true;
   let id: number | undefined;
@@ -75,6 +86,7 @@ export function watchLocation(
   let lastAcquisitionError: "gpsUnavailable" | "gpsTimeout" | null = null;
   const retryDelays = [1000, 3000, 6000];
   const started = Date.now();
+  const startedMonotonic = performance.now();
 
   const foreground = () => {
     if (typeof document !== "undefined" && document.visibilityState !== "visible") {
@@ -86,7 +98,7 @@ export function watchLocation(
   };
 
   const permissionChanged = () => {
-    if (permission?.state === "denied" && state.position) {
+    if (permission?.state === "denied") {
       handleDenial();
     } else if (permission?.state === "granted") {
       resume();
@@ -95,7 +107,7 @@ export function watchLocation(
 
   const clearWatch = (watch: number) => {
     try {
-      geo.clearWatch(watch);
+      geo?.clearWatch(watch);
     } catch {
       // A revoked or detached provider may no longer accept the watch handle.
     }
@@ -110,7 +122,9 @@ export function watchLocation(
     if (typeof document !== "undefined") {
       document.removeEventListener("visibilitychange", foreground);
     }
-    permission?.removeEventListener?.("change", permissionChanged);
+    try {
+      permission?.removeEventListener?.("change", permissionChanged);
+    } catch {}
     if (retry) {
       clearTimeout(retry);
     }
@@ -173,7 +187,7 @@ export function watchLocation(
     );
 
   const expired = () => {
-    if (Date.now() - started < 60000) {
+    if (Date.now() - started < 60000 && performance.now() - startedMonotonic < 60000) {
       return false;
     }
     finishDeadline();
@@ -242,12 +256,15 @@ export function watchLocation(
           if (!active || current !== generation || expired()) {
             return;
           }
-          if (error.code === 1) {
+          if (error?.code === 1) {
             handleDenial();
 
             return;
           }
-          lastAcquisitionError = error.code === 3 ? "gpsTimeout" : "gpsUnavailable";
+          if (awaitingPermission) {
+            return;
+          }
+          lastAcquisitionError = error?.code === 3 ? "gpsTimeout" : "gpsUnavailable";
           // A watch can recover after acquisition errors. Give the phone time to
           // start its location provider instead of treating them as a refusal.
           if (!retry && transientRetries < retryDelays.length) {
@@ -290,7 +307,11 @@ export function watchLocation(
             return;
           }
           permission = status;
-          status.addEventListener?.("change", permissionChanged);
+          let observing = false;
+          try {
+            status.addEventListener?.("change", permissionChanged);
+            observing = typeof status.addEventListener === "function";
+          } catch {}
           if (status.state !== "denied") {
             recovery = setInterval(() => {
               if (status.state === "denied") {
@@ -301,7 +322,7 @@ export function watchLocation(
               ) {
                 resume();
               }
-              if (resumes >= 2 && typeof status.addEventListener === "function") {
+              if (resumes >= 2 && observing) {
                 clearInterval(recovery);
               }
             }, 8000);
@@ -323,7 +344,7 @@ export function watchLocation(
 export function captureLocation(
   onPosition: (p: GeolocationPosition) => void,
   onError: (error: NonNullable<LocationReviewState["error"]>) => void,
-  geo = navigator.geolocation,
+  geo = deviceLocation(),
 ) {
   let active = true;
 
@@ -364,6 +385,7 @@ export function captureLocation(
       }
       // Native acquisition timeouts can exclude time waiting for permission.
       const expires = Date.now() + 60000;
+      const timeoutAt = performance.now() + 60000;
       deadline = setTimeout(() => {
         stop();
         onError("gpsTimeout");
@@ -374,7 +396,7 @@ export function captureLocation(
             return;
           }
           stop();
-          if (Date.now() >= expires) {
+          if (Date.now() >= expires || performance.now() >= timeoutAt) {
             onError("gpsTimeout");
           } else if (validPosition(p)) {
             onPosition(p);
@@ -386,11 +408,11 @@ export function captureLocation(
           if (active) {
             stop();
             onError(
-              Date.now() >= expires
+              Date.now() >= expires || performance.now() >= timeoutAt
                 ? "gpsTimeout"
-                : e.code === 1
+                : e?.code === 1
                   ? "gpsDenied"
-                  : e.code === 3
+                  : e?.code === 3
                     ? "gpsTimeout"
                     : "gpsUnavailable",
             );

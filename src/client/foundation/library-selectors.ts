@@ -44,6 +44,9 @@ export function hasLibraryFilters(f: LibraryFilters) {
   return f.kind !== "all" || f.photo !== "all" || f.radius > 0 || !!f.collection;
 }
 
+// Imported category IDs may legitimately equal the filter sentinel.
+export const categoryFilter = (id: string) => (id === "all" ? "category:all" : id);
+
 export function selectPlaces({
   places,
   categories,
@@ -69,7 +72,10 @@ export function selectPlaces({
   extra?: LibraryFilters;
   memberships?: Map<string, string[]>;
 }) {
-  const query = search.trim().normalize().toLocaleLowerCase(language);
+  const searchable = (text: string) =>
+    text.trim().normalize().replace(/\s+/gu, " ").toLocaleLowerCase(language);
+
+  const query = searchable(search);
   const categoryIndex =
     filter !== "all" || query ? new Map(categories.map((c) => [c.id, c])) : undefined;
 
@@ -100,7 +106,7 @@ export function selectPlaces({
       (!collection || memberships?.get(p.id)?.some((name) => collectionKey(name) === collection)) &&
       (!extra.radius ||
         (!!currentPosition && distanceMetres(currentPosition.coords, p.value) <= extra.radius)) &&
-      (filter === "all" || (category?.id ?? "other") === filter) &&
+      (filter === "all" || categoryFilter(category?.id ?? "other") === filter) &&
       (visitFilter === "all" ||
         (visitFilter === "places"
           ? p.kind === "place"
@@ -108,10 +114,9 @@ export function selectPlaces({
             ? p.kind === "route"
             : (visits.get(p.id) ?? "none") === visitFilter)) &&
       (!query ||
-        `${p.value.name} ${p.value.description ?? ""} ${categoryLabel(category)}`
-          .normalize()
-          .toLocaleLowerCase(language)
-          .includes(query))
+        searchable(
+          `${p.value.name} ${p.value.description ?? ""} ${categoryLabel(category)}`,
+        ).includes(query))
     );
   });
   if (sort === "name") {

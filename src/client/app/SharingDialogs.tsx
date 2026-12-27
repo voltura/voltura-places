@@ -56,7 +56,11 @@ export function SharingDialogs({
       {sharing.routeSnapshot && (
         <Sheet
           title={t("sharedRouteTitle")}
-          onClose={() => sharing.setRouteSnapshot(null)}
+          onClose={() => {
+            if (!sharing.savingRoute) {
+              sharing.setRouteSnapshot(null);
+            }
+          }}
           closeLabel={t("close")}
         >
           <div className="stack">
@@ -66,7 +70,7 @@ export function SharingDialogs({
             {sharing.routeSnapshot.snapshot.photo && (
               <img
                 src={sharing.routeSnapshot.snapshot.photo}
-                alt=""
+                alt={t("placePhoto")}
                 className="route-shared-photo"
               />
             )}
@@ -101,7 +105,7 @@ export function SharingDialogs({
                 aria-label={t("routeDestination")}
                 name="route-destination"
                 value=""
-                disabled={sharing.routeShareBusy}
+                disabled={sharing.savingRoute}
                 onChange={(event) => {
                   if (event.target.value) {
                     void sharing.saveIncomingRoute(event.target.value);
@@ -122,9 +126,10 @@ export function SharingDialogs({
                   ))}
               </select>
             </label>
-            {sharing.routeShareError && (
+            {sharing.savingRoute && <p role="status">{t("working")}</p>}
+            {sharing.destinationError && (
               <p role="alert" className="error">
-                {sharing.routeShareError}
+                {sharing.destinationError}
               </p>
             )}
           </div>
@@ -138,7 +143,11 @@ export function SharingDialogs({
               ? t("shareToGroup")
               : t(sharePlace.kind === "route" ? "shareRoute" : "share")
           }
-          onClose={() => setSharePlace(null)}
+          onClose={() => {
+            if (!sharing.routeShareBusy && !copyingToGroup) {
+              setSharePlace(null);
+            }
+          }}
           closeLabel={t("close")}
         >
           <h3>{sharePlace.value.name}</h3>
@@ -155,7 +164,7 @@ export function SharingDialogs({
               {account.account && canWrite && copyDestinations.length > 0 && (
                 <button
                   className="button primary"
-                  disabled={copyingToGroup}
+                  disabled={copyingToGroup || sharing.routeShareBusy}
                   onClick={() => setCopyGroupPicker(true)}
                 >
                   <Users size={19} aria-hidden="true" />
@@ -177,8 +186,10 @@ export function SharingDialogs({
               {sharePlace.kind === "route" ? (
                 <>
                   <details className="muted small">
-                    <summary>{t("routeShareSummary")}</summary>
-                    <p>{t("routeShareNotice")}</p>
+                    <summary>
+                      {t(sharePlace.value.photoId ? "routeShareSummary" : "routeOnlySummary")}
+                    </summary>
+                    <p>{t(sharePlace.value.photoId ? "routeShareNotice" : "routeOnlyNotice")}</p>
                   </details>
                   <p className="small muted">{t("routeCopyNotice")}</p>
                 </>
@@ -196,6 +207,7 @@ export function SharingDialogs({
                   >
                     {t("routeRevoke")}
                   </button>
+                  {sharing.routeShareBusy && <p role="status">{t("working")}</p>}
                   {sharing.routeShareError && (
                     <p role="alert" className="error">
                       {sharing.routeShareError}

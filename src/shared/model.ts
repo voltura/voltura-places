@@ -291,7 +291,7 @@ export const starters: Entity[] = [
 
 // geo: URIs require decimal degrees. String(number) switches to exponent
 // notation below 0.000001, which map apps may interpret as a text search.
-const coordinateText = (value: number) => {
+export const coordinateText = (value: number) => {
   const text = String(value);
   const exponent = text.indexOf("e-");
   if (exponent < 0) {

@@ -45,6 +45,10 @@ test("manual coordinates validate, survive drafts and save without GPS", async (
   await latitude.fill("0");
   await save.click();
   await expect(editor.getByRole("alert")).toContainText("valid coordinates");
+  await expect(longitude).toBeFocused();
+  await expect(longitude).toHaveAttribute("aria-invalid", "true");
+  await longitude.fill("−18,5");
+  await expect(editor.getByRole("status")).toHaveText("Manual location");
   await longitude.fill("-18,5");
   await latitude.fill("0");
   await toggle.click();

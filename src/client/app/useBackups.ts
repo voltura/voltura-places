@@ -3,7 +3,7 @@ import { workspaceIdentity } from "../../shared/families";
 import { BACKUP_BYTES } from "../../shared/photos";
 import { validateBackup, type Backup } from "../../shared/model";
 import { exportWithPhotos } from "../foundation/photo-backup";
-import { devicePlacePlan, readWorkspace } from "../foundation/library";
+import { validateBackupRoutes, devicePlacePlan, readWorkspace } from "../foundation/library";
 import type { Message } from "../foundation/i18n";
 import type { Session } from "./useSession";
 import { observeWorkspaceChanges, type WorkspaceController } from "./useWorkspace";
@@ -83,23 +83,41 @@ export function useBackups(
       if (!operation.isCurrent()) {
         return;
       }
-      const blob = new Blob([JSON.stringify(exported, null, 2)], { type: "application/json" });
+      const blob = new Blob([JSON.stringify(exported)], { type: "application/json" });
+      if (blob.size > BACKUP_BYTES) {
+        callbacks.current.notify("exportLimit", true);
+
+        return;
+      }
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `voltura-places-${new Date().toISOString().slice(0, 10)}.json`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      a.download = `voltura-places-${exported.exportedAt.replace(/[:.]/g, "-")}.json`;
+      a.hidden = true;
+      try {
+        document.body.appendChild(a);
+        a.click();
+      } finally {
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+      }
       callbacks.current.notify("exported");
     } catch (error) {
       if (operation.isCurrent()) {
         const cause = error instanceof Error ? error.message : "";
         callbacks.current.notify(
-          ["geometryUnavailable", "invalidGeometry"].includes(cause)
-            ? "exportRouteFailed"
-            : ["photoUnavailable", "invalidPhoto"].includes(cause)
-              ? "exportPhotoFailed"
-              : "exportFailed",
+          cause === "familyAccessEnded" ||
+            cause === "accountChanged" ||
+            cause === "routeQuota" ||
+            cause === "photoQuota"
+            ? cause
+            : cause === "signInAgain"
+              ? "syncSignInDetail"
+              : ["geometryUnavailable", "invalidGeometry"].includes(cause)
+                ? "exportRouteFailed"
+                : ["photoUnavailable", "invalidPhoto"].includes(cause)
+                  ? "exportPhotoFailed"
+                  : "exportFailed",
           true,
         );
       }
@@ -128,20 +146,38 @@ export function useBackups(
 
         return;
       }
-      const text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
+      const bytes = await file.arrayBuffer();
       if (!isCurrent()) {
         return;
       }
-      setBackup(validateBackup(JSON.parse(text)));
+      const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+      if (!isCurrent()) {
+        return;
+      }
+      const candidate = validateBackup(JSON.parse(text));
+      await validateBackupRoutes(candidate, isCurrent);
+      if (!isCurrent()) {
+        return;
+      }
+      setBackup(candidate);
       callbacks.current.onImport();
-    } catch {
+    } catch (error) {
       if (isCurrent()) {
-        callbacks.current.notify("invalidImport", true);
+        const reason = error instanceof Error ? error.message : "";
+        callbacks.current.notify(
+          reason === "photoQuota" || reason === "routeQuota"
+            ? reason
+            : error instanceof DOMException
+              ? "backupReadFailed"
+              : "invalidImport",
+          true,
+        );
       }
     }
   }
 
   const reset = (reason: "account" | "workspace") => {
+    fileRequest.current++;
     setBackup(null);
     if (reason === "account") {
       deferredTransfers.current.clear();

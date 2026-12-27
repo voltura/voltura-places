@@ -182,7 +182,7 @@ test("route actions preserve search and menu, Swedish desktop follows without ch
   await page.setViewportSize({ width: 1440, height: 900 });
   await openRoute(page);
   await page.getByRole("textbox", { name: "Search places", exact: true }).fill("Shared");
-  await page.getByRole("button", { name: "Edit place: Shared trail", exact: true }).click();
+  await page.getByRole("button", { name: "Route details: Shared trail", exact: true }).click();
   const menu = page.getByRole("dialog", { name: "Shared trail", exact: true });
   await menu.getByRole("button", { name: "Follow route", exact: true }).click();
   const view = page.locator(".follow-route-view");

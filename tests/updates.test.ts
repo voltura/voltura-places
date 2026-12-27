@@ -90,6 +90,8 @@ test("visible tabs check on return and each minute, deduplicate work and announc
     navigator.onLine = false;
     expect(await monitor.check(true)).toBe("offline");
     monitor.dispose();
+    navigator.onLine = true;
+    await monitor.check(true);
     await vi.advanceTimersByTimeAsync(60000);
     expect(update).toHaveBeenCalledTimes(3);
   } finally {

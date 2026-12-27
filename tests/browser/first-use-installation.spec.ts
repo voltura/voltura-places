@@ -3,8 +3,7 @@ import { test, expect } from "./fixtures";
 test.use({ storageState: { cookies: [], origins: [] } });
 
 const note = "Add Places to your home screen to use it as an app.";
-const accountExplanation =
-  "Sign in to sync and share places. Without an account, places stay on this device.";
+const accountExplanation = "Save on this device or sign in to sync and share in groups.";
 const identities = [
   [
     "Safari iPhone",

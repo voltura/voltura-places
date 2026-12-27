@@ -39,6 +39,7 @@ export function useBrowsing(
     };
 
     query.addEventListener("change", update);
+    update();
 
     return () => query.removeEventListener("change", update);
   }, []);

@@ -32,6 +32,11 @@ export function Thumbnail({
   const ref = useRef<HTMLSpanElement>(null);
   const [visible, setVisible] = useState(false);
   useEffect(() => {
+    if (typeof IntersectionObserver !== "function") {
+      setVisible(true);
+
+      return;
+    }
     const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting), {
       rootMargin: "300px",
     });
@@ -117,23 +122,42 @@ function StoredPhotoView({
   }, [workspace, id]);
 
   if (thumbnail) {
-    return url ? <img alt="" decoding="async" src={url} /> : null;
+    return url ? (
+      <img
+        alt=""
+        decoding="async"
+        src={url}
+        onError={(e) => {
+          e.currentTarget.hidden = true;
+        }}
+      />
+    ) : null;
   }
 
   return url ? (
     <PhotoView url={url} t={t} />
   ) : (
-    <p className="muted small">{t(url === null ? "working" : "photoUnavailable")}</p>
+    <p role="status" className="muted small">
+      {t(url === null ? "working" : "photoUnavailable")}
+    </p>
   );
 }
 
 export function PhotoView({ url, t }: { url: string; t: (key: Message) => string }) {
   const [fullscreen, setFullscreen] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
   const toggle = useRef<HTMLButtonElement>(null);
+  if (failed === url) {
+    return (
+      <p role="alert" className="error">
+        {t("invalidPhoto")}
+      </p>
+    );
+  }
 
   return (
     <div className="place-photo-frame">
-      <img className="place-photo" src={url} alt={t("placePhoto")} />
+      <img className="place-photo" onError={() => setFailed(url)} src={url} alt={t("placePhoto")} />
       <button
         ref={toggle}
         type="button"
@@ -189,6 +213,11 @@ function FullscreenPhoto({
   return createPortal(
     <dialog
       ref={dialog}
+      onClose={() => {
+        if (dialog.current && !dialog.current.open) {
+          onClose();
+        }
+      }}
       className="photo-fullscreen"
       aria-label={t("placePhoto")}
       onCancel={(event) => {
@@ -233,7 +262,7 @@ export function PhotoPicker({
   const active = useRef(true);
   const selection = useRef(0);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Message | null>(null);
   const [position, setPosition] = useState<PhotoPosition | null>(null);
   const [missingPosition, setMissingPosition] = useState(false);
   useEffect(() => {
@@ -255,7 +284,7 @@ export function PhotoPicker({
 
     setBusy(true);
     onBusy(true);
-    setError("");
+    setError(null);
     try {
       const photoId = await preparePhoto(file, workspace, isCurrent);
       if (!isCurrent()) {
@@ -270,13 +299,11 @@ export function PhotoPicker({
     } catch (e) {
       if (isCurrent()) {
         setError(
-          t(
-            e instanceof Error && e.message === "storageFailure"
-              ? "storageFailure"
-              : e instanceof Error && e.message === "photoQuota"
-                ? "photoQuota"
-                : "invalidPhoto",
-          ),
+          e instanceof Error && e.message === "storageFailure"
+            ? "storageFailure"
+            : e instanceof Error && e.message === "photoQuota"
+              ? "photoQuota"
+              : "invalidPhoto",
         );
       }
     } finally {
@@ -338,7 +365,7 @@ export function PhotoPicker({
           className="button danger"
           disabled={busy}
           onClick={() => {
-            setError("");
+            setError(null);
             onChange(null);
             setPosition(null);
             setMissingPosition(false);
@@ -363,7 +390,9 @@ export function PhotoPicker({
         </button>
       )}
       {onPosition && missingPosition && (
-        <p className="muted small">{t(manualAvailable ? "photoNoLocation" : "photoNoGps")}</p>
+        <p role="status" className="muted small">
+          {t(manualAvailable ? "photoNoLocation" : "photoNoGps")}
+        </p>
       )}
       {busy && (
         <p className="muted small" role="status">
@@ -372,7 +401,7 @@ export function PhotoPicker({
       )}
       {error && (
         <p role="alert" className="error">
-          {error}
+          {t(error)}
         </p>
       )}
     </fieldset>

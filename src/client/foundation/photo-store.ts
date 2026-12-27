@@ -28,9 +28,13 @@ const database = localDatabase<PhotoDB>("voltura-places-photos", 1, (db) => {
 });
 const photoChannel = openChannel("places-photos");
 
-export function watchPhoto(workspace: string, id: string, onChange: () => void) {
+export function watchPhoto(workspace: string, id: string | null, onChange: () => void) {
   const receive = (data: { workspace?: string; ids?: string[] }) => {
-    if (data?.workspace === workspace && Array.isArray(data.ids) && data.ids.includes(id)) {
+    if (
+      data?.workspace === workspace &&
+      Array.isArray(data.ids) &&
+      (id === null || data.ids.includes(id))
+    ) {
       onChange();
     }
   };

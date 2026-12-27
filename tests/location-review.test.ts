@@ -41,6 +41,27 @@ test("a one-shot failure delivered after sleep respects the wall clock deadline"
     vi.useRealTimers();
   }
 });
+test("blocked GPS getter produces an unsupported reading instead of throwing", () => {
+  vi.stubGlobal("navigator", {
+    get geolocation() {
+      throw Error("blocked");
+    },
+  });
+  try {
+    const failure = vi.fn();
+    captureLocation(vi.fn(), failure);
+    expect(failure).toHaveBeenCalledWith("gpsUnsupported");
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test("freshness requires a numeric timestamp", () => {
+  expect(freshPosition({ timestamp: String(Date.now()) } as unknown as GeolocationPosition)).toBe(
+    false,
+  );
+});
+
 test("first permission grant restarts a stalled watch and saves once without reloading", async () => {
   vi.useFakeTimers();
   const status = Object.assign(new EventTarget(), { state: "prompt" });

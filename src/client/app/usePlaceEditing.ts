@@ -1,3 +1,4 @@
+import { categoryFilter } from "../foundation/library-selectors";
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import {
   deleteEntity,
@@ -412,7 +413,7 @@ export function usePlaceEditing({
         return;
       }
       setDeleteCategory(null);
-      setFilter((previous) => (previous === entity.id ? "all" : previous));
+      setFilter((previous) => (previous === categoryFilter(entity.id) ? "all" : previous));
       await refresh();
       if (isCurrent()) {
         sync();

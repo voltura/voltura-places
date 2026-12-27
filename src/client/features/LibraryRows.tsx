@@ -59,7 +59,10 @@ function RowContent({
     <>
       <span className={"place-marker " + categoryColor(value.categoryId)}>
         {record.kind === "route" ? (
-          <Route size={25} />
+          <>
+            <span className="sr-only">{t("route")}</span>
+            <Route size={25} />
+          </>
         ) : (
           <CategoryIcon record={category} size={24} />
         )}
@@ -108,8 +111,8 @@ function RowContent({
           )}
           {meters !== null && (
             <span className="distance-readout" data-tooltip={t("directDistance")}>
-              {" "}
-              · {record.kind === "route" ? t("distanceStart") + " " : ""}
+              <span className="sr-only">{t("directDistance")} </span> ·{" "}
+              {record.kind === "route" ? t("distanceStart") + " " : ""}
               {formatDistance(meters, prefs.units, prefs.language)}
               {heading !== null && (
                 <span
@@ -175,7 +178,11 @@ export function LibraryRows({
     }
     const bounds = row.getBoundingClientRect();
     const bottom = document.querySelector(".save-dock")?.getBoundingClientRect().top ?? innerHeight;
-    if (bounds.bottom > bottom || bounds.top < 0) {
+    const pane = row.closest(".library-pane")?.getBoundingClientRect();
+    if (
+      bounds.bottom > Math.min(bottom, pane?.bottom ?? innerHeight, innerHeight) ||
+      bounds.top < Math.max(0, pane?.top ?? 0)
+    ) {
       row.scrollIntoView({ block: "center", behavior: "instant" });
     }
   }, [split, selected]);
@@ -198,9 +205,13 @@ export function LibraryRows({
     if (!more.current || !remaining) {
       return;
     }
+    if (typeof IntersectionObserver !== "function") {
+      return;
+    }
+    let active = true;
     const observer = new IntersectionObserver(
       ([entry]) => {
-        if (entry.isIntersecting && document.activeElement !== more.current) {
+        if (active && entry.isIntersecting && document.activeElement !== more.current) {
           next();
         }
       },
@@ -208,7 +219,10 @@ export function LibraryRows({
     );
     observer.observe(more.current);
 
-    return () => observer.disconnect();
+    return () => {
+      active = false;
+      observer.disconnect();
+    };
   }, [remaining]);
 
   return (
@@ -247,7 +261,8 @@ export function LibraryRows({
               {setMenu && (
                 <button
                   className="icon-button"
-                  aria-label={t("edit") + ": " + p.value.name}
+                  aria-haspopup="dialog"
+                  aria-label={t(p.kind === "route" ? "routeDetails" : "edit") + ": " + p.value.name}
                   onClick={() => setMenu(p)}
                 >
                   <MoreHorizontal size={21} />

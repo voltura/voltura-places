@@ -27,7 +27,7 @@
       ]
     ],
     "offlineTitle": "Check before you head out.",
-    "offlineText": "The browser may clear stored data. Export a JSON backup and keep it somewhere safe. The file is unencrypted. Even group backups include your private visit statuses and collection names. Merge adds to your library. Replace shows how many items will be removed. Exporting does not free space, and saved route paths are retained for recovery.",
+    "offlineText": "The browser may clear stored data. Export a JSON backup and keep it somewhere safe. The file is unencrypted. Even group backups include your private visit statuses and collection names. Merge adds to your library. Replace shows how many places and routes will be removed. If your library changes during confirmation, review the count again. Exporting does not free space, and saved route paths are retained for recovery.",
     "installTitle": "Take Places with you.",
     "installText": "Open Places first, then follow the steps in your browser. Menu labels can vary by browser version and language. No app store. No subscription to use Places.",
     "ios": "iPhone: open Places in Safari",
@@ -196,7 +196,7 @@
       ]
     ],
     "offlineTitle": "Kolla innan du ger dig av.",
-    "offlineText": "Webbläsaren kan rensa lokala data. Exportera en säkerhetskopia i JSON-format och förvara den säkert. Filen är okrypterad. Även gruppens kopia innehåller din privata besöksstatus och namnen på dina samlingar. Sammanfoga lägger till i biblioteket. Ersätt visar hur många poster som tas bort. En export frigör inget utrymme. Sparade spår finns kvar för återställning.",
+    "offlineText": "Webbläsaren kan rensa lokala data. Exportera en säkerhetskopia i JSON-format och förvara den säkert. Filen är okrypterad. Även gruppens kopia innehåller din privata besöksstatus och namnen på dina samlingar. Sammanfoga lägger till i biblioteket. Ersätt visar hur många platser och rutter som tas bort. Om biblioteket ändras när du bekräftar får du kontrollera antalet igen. En export frigör inget utrymme. Sparade spår finns kvar för återställning.",
     "installTitle": "Ta med dig Places.",
     "installText": "Öppna Places först och följ sedan stegen i webbläsaren. Menynamn kan variera med webbläsarversion och språk. Ingen appbutik. Inget abonnemang för att använda Places.",
     "ios": "iPhone: öppna Places i Safari",

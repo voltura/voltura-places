@@ -25,7 +25,7 @@ import { libraryErrorMessage, type Message } from "../foundation/i18n";
 import { z } from "zod";
 import { formatAccuracy, type DistanceUnits } from "../foundation/distance";
 import { LocationReview } from "./LocationReview";
-import { captureLocation, refineLocation } from "../foundation/location-review";
+import { deviceLocation, captureLocation, refineLocation } from "../foundation/location-review";
 import { PhotoPicker } from "./PlacePhoto";
 
 const draftSchema = z.object({
@@ -39,9 +39,19 @@ const draftSchema = z.object({
   longitude: z.string(),
   manualLocation: z.boolean().optional(),
   photoId: z.string().uuid().nullable().optional(),
-  accuracy: z.number().nullable().optional(),
+  accuracy: placeSchema.shape.accuracy.optional(),
   capturedAt: z.string().datetime().optional(),
 });
+
+function coordinate(text: string, max: number) {
+  const value = text.trim().replace(/^−/, "-").replace(",", ".");
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(value)) {
+    return undefined;
+  }
+  const n = Number(value);
+
+  return Math.abs(n) <= max ? n : undefined;
+}
 
 export function Editor({
   entity,
@@ -93,17 +103,19 @@ export function Editor({
   const [visitedHere, setVisitedHere] = useState(false);
   const [manualLocation, setManualLocation] = useState(!initial);
   const [coordinatesExpanded, setCoordinatesExpanded] = useState(false);
-  const hasValidCoordinates =
-    [latitude, longitude].every((value) =>
-      /^[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)$/.test(value.trim()),
-    ) &&
-    Math.abs(Number(latitude.replace(",", "."))) <= 90 &&
-    Math.abs(Number(longitude.replace(",", "."))) <= 180;
+  const lat = coordinate(latitude, 90);
+  const lng = coordinate(longitude, 180);
+  const hasValidCoordinates = lat !== undefined && lng !== undefined;
+  const latitudeField = useRef<HTMLInputElement>(null);
+  const longitudeField = useRef<HTMLInputElement>(null);
   const [accuracy, setAccuracy] = useState<number | null>(initial?.accuracy ?? null);
   const [capturedAt, setCapturedAt] = useState(
     () => initial?.capturedAt ?? new Date().toISOString(),
   );
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Message | null>(null);
+  const coordinateError =
+    manualLocation && (error === "chooseLocation" || error === "invalidCoordinates");
+  const [writeAttempt, retryWrite] = useState(0);
   const [photoId, setPhoto] = useState<string | null>(initial?.photoId ?? null);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [locating, setLocating] = useState(false);
@@ -120,10 +132,12 @@ export function Editor({
   const nameField = useRef<HTMLInputElement>(null);
   const errorMessage = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
-    if (error) {
+    if (coordinateError && coordinatesExpanded) {
+      (lat === undefined ? latitudeField : longitudeField).current?.focus();
+    } else if (error) {
       errorMessage.current?.scrollIntoView({ block: "nearest" });
     }
-  }, [error]);
+  }, [error, coordinatesExpanded]);
   const focusDescription = useRef(false);
   const nameSelected = useRef(false);
   const selectNameOnPointerUp = useRef(false);
@@ -178,6 +192,11 @@ export function Editor({
         }
         if (active && parsed.success && parsed.data.id === id) {
           const v = parsed.data;
+          if (v.base && (v.base.id !== id || v.base.kind !== (route ? "route" : "place"))) {
+            setDraftReadError(true);
+
+            return;
+          }
           // Legacy drafts have no trustworthy comparison base: preserve both versions.
           comparisonBase.current = v.base ?? null;
           setName(v.name);
@@ -187,7 +206,11 @@ export function Editor({
           setCategory(v.categoryId);
           setLat(v.latitude);
           setLng(v.longitude);
-          setManualLocation(v.manualLocation ?? (!initial && !v.latitude && !v.longitude));
+          setManualLocation(
+            !initial &&
+              (v.manualLocation ??
+                (!v.latitude.trim() || !v.longitude.trim() || v.accuracy == null)),
+          );
           setPhoto(v.photoId !== undefined ? v.photoId : (initial?.photoId ?? null));
           setAccuracy(v.accuracy !== undefined ? v.accuracy : (initial?.accuracy ?? null));
           setCapturedAt(v.capturedAt ?? initial?.capturedAt ?? new Date().toISOString());
@@ -215,6 +238,7 @@ export function Editor({
       initial?.accuracy != null &&
       latest.current.latitude === String(initial.latitude) &&
       latest.current.longitude === String(initial.longitude) &&
+      latest.current.capturedAt === initial.capturedAt &&
       latest.current.accuracy === initial.accuracy
     ) {
       startRefinement(initial.accuracy);
@@ -254,6 +278,7 @@ export function Editor({
     photoId,
     accuracy,
     capturedAt,
+    writeAttempt,
     workspace,
     ready,
   ]);
@@ -273,13 +298,13 @@ export function Editor({
       if (manualLocation) {
         setCoordinatesExpanded(true);
       }
-      setError(t("chooseLocation"));
+      setError("chooseLocation");
 
       return;
     }
     if (manualLocation && !hasValidCoordinates) {
       setCoordinatesExpanded(true);
-      setError(t("invalidCoordinates"));
+      setError("invalidCoordinates");
 
       return;
     }
@@ -288,15 +313,15 @@ export function Editor({
       name,
       description,
       categoryId: selectedCategory?.id ?? "other",
-      latitude: Number(latitude.replace(",", ".")),
-      longitude: Number(longitude.replace(",", ".")),
+      latitude: manualLocation ? lat : Number(latitude),
+      longitude: manualLocation ? lng : Number(longitude),
       accuracy,
       capturedAt,
       updatedAt: now,
       photoId,
     });
     if (!parsed.success) {
-      setError(t("invalidCoordinates"));
+      setError("invalidCoordinates");
 
       return;
     }
@@ -323,7 +348,7 @@ export function Editor({
       );
       onClose();
     } catch (error) {
-      setError(t(libraryErrorMessage(error)));
+      setError(libraryErrorMessage(error));
     } finally {
       setBusy(false);
     }
@@ -341,12 +366,13 @@ export function Editor({
       .then(onClose)
       .catch(() => {
         setDiscarding(false);
-        setError(t("storageFailure"));
+        setError("storageFailure");
       })
       .finally(() => setBusy(false));
   };
 
-  const selectedCategory = categories.find((c) => c.id === categoryId);
+  const selectedCategory =
+    categories.find((c) => c.id === categoryId) ?? categories.find((c) => c.id === "other");
 
   const discardPlace = async () => {
     if (busy || photoBusy || !ready) {
@@ -361,10 +387,16 @@ export function Editor({
       onClose();
     } catch (error) {
       setDiscardingPlace(false);
-      setError(t(libraryErrorMessage(error)));
+      setError(libraryErrorMessage(error));
     } finally {
       setBusy(false);
     }
+  };
+
+  const pauseLocation = () => {
+    stopCapture.current();
+    stopRefinement.current();
+    setLocating(false);
   };
 
   const dismiss = () => {
@@ -386,6 +418,7 @@ export function Editor({
       photoId !== (initial?.photoId ?? null) ||
       accuracy !== (initial?.accuracy ?? null) ||
       (initial != null && capturedAt !== initial.capturedAt);
+    pauseLocation();
     if (changed) {
       setDiscarding(true);
     } else {
@@ -440,7 +473,15 @@ export function Editor({
         )}
         {draftWriteError && (
           <p className="error" role="alert">
-            {t("draftWriteFailure")}
+            {t("draftWriteFailure")}{" "}
+            <button
+              type="button"
+              className="button outline"
+              disabled={busy}
+              onClick={() => retryWrite((n) => n + 1)}
+            >
+              {t("retry")}
+            </button>
           </p>
         )}
         {updateReady && (
@@ -486,6 +527,9 @@ export function Editor({
                   nameSelected.current = true;
                   e.currentTarget.select();
                 }
+              }}
+              onPointerCancel={() => {
+                selectNameOnPointerUp.current = false;
               }}
               onPointerUp={(e) => {
                 if (selectNameOnPointerUp.current) {
@@ -575,18 +619,18 @@ export function Editor({
               disabled={locating}
               onClick={() => {
                 stopRefinement.current();
+                setError(null);
                 if (reviewGps) {
                   setGpsReview(true);
 
                   return;
                 }
-                if (!navigator.geolocation) {
-                  setError(t("gpsUnsupported"));
+                if (!deviceLocation()) {
+                  setError("gpsUnsupported");
 
                   return;
                 }
                 setLocating(true);
-                setError("");
                 stopCapture.current();
                 stopCapture.current = captureLocation(
                   (p) => {
@@ -596,7 +640,7 @@ export function Editor({
                     setLocationUpdated(true);
                   },
                   (error) => {
-                    setError(t(error));
+                    setError(error);
                     setLocating(false);
                   },
                 );
@@ -679,11 +723,14 @@ export function Editor({
                     type="text"
                     inputMode="decimal"
                     autoComplete="off"
+                    ref={latitudeField}
+                    aria-invalid={(coordinateError && lat === undefined) || undefined}
+                    aria-describedby={coordinateError ? `coordinate-error-${id}` : undefined}
                     value={latitude}
                     onChange={(e) => {
                       setLat(e.target.value);
                       setAccuracy(null);
-                      setError("");
+                      setError(null);
                     }}
                   />
                 </label>
@@ -693,11 +740,14 @@ export function Editor({
                     type="text"
                     inputMode="decimal"
                     autoComplete="off"
+                    ref={longitudeField}
+                    aria-invalid={(coordinateError && lng === undefined) || undefined}
+                    aria-describedby={coordinateError ? `coordinate-error-${id}` : undefined}
                     value={longitude}
                     onChange={(e) => {
                       setLng(e.target.value);
                       setAccuracy(null);
-                      setError("");
+                      setError(null);
                     }}
                   />
                 </label>
@@ -725,18 +775,23 @@ export function Editor({
                     setLng(String(position.longitude));
                     setAccuracy(null);
                     setCapturedAt(new Date().toISOString());
-                    setError("");
+                    setError(null);
                   }
             }
           />
           {error && (
-            <p className="error" role="alert" ref={errorMessage}>
-              {error}
+            <p className="error" role="alert" ref={errorMessage} id={`coordinate-error-${id}`}>
+              {t(error)}
             </p>
           )}
           {fresh && <p className="muted small">{t("savedEditorHint")}</p>}
           {!fresh && (
-            <button type="button" className="button outline subdued" onClick={dismiss}>
+            <button
+              type="button"
+              className="button outline subdued"
+              disabled={photoBusy}
+              onClick={dismiss}
+            >
               {t("cancel")}
             </button>
           )}
@@ -745,7 +800,10 @@ export function Editor({
               type="button"
               className="button danger editor-delete"
               disabled={busy || photoBusy || !ready}
-              onClick={onDelete}
+              onClick={() => {
+                pauseLocation();
+                onDelete();
+              }}
             >
               <Trash2 size={20} aria-hidden="true" />
               {t("delete")}
@@ -756,7 +814,10 @@ export function Editor({
               type="button"
               className="button danger"
               disabled={busy || photoBusy || !ready}
-              onClick={() => setDiscardingPlace(true)}
+              onClick={() => {
+                pauseLocation();
+                setDiscardingPlace(true);
+              }}
             >
               <Trash2 size={20} aria-hidden="true" />
               {t("discardPlace")}
@@ -850,7 +911,7 @@ export function Editor({
             selectPosition(position);
             setLocationUpdated(true);
             startRefinement(position.coords.accuracy);
-            setError("");
+            setError(null);
             setGpsReview(false);
           }}
         />

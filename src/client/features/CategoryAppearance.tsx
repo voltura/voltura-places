@@ -198,7 +198,7 @@ export function CategoryAppearancePicker({
       const viewport = window.visualViewport;
       sheet.style.setProperty(
         "--category-viewport-height",
-        `${viewport?.height ?? window.innerHeight}px`,
+        `${viewport && viewport.scale === 1 ? viewport.height : window.innerHeight}px`,
       );
       const style = getComputedStyle(body);
       const fixedHeight =
@@ -214,15 +214,17 @@ export function CategoryAppearancePicker({
       setScrollIcons(body.clientHeight - fixedHeight >= 104);
     };
 
-    const observer = new ResizeObserver(measure);
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
+    window.addEventListener("resize", measure);
     for (const element of [body, name, colors, heading]) {
-      observer.observe(element);
+      observer?.observe(element);
     }
     window.visualViewport?.addEventListener("resize", measure);
     measure();
 
     return () => {
-      observer.disconnect();
+      observer?.disconnect();
+      window.removeEventListener("resize", measure);
       window.visualViewport?.removeEventListener("resize", measure);
       sheet.style.removeProperty("--category-viewport-height");
     };

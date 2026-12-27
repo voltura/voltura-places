@@ -678,6 +678,25 @@ h2 {
   border: 0;
   padding: 14px;
 }
+.promo-announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+[data-viewer-error]:not(:empty) {
+  position: fixed;
+  inset: auto 1rem 1rem;
+  z-index: 100;
+  background: var(--surface);
+  color: inherit;
+  text-align: center;
+  padding: 0.75rem;
+  border: 1px solid currentColor;
+  border-radius: 12px;
+  pointer-events: none;
+}
 .image-viewer[open] {
   display: grid;
   place-items: center;

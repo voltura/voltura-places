@@ -245,10 +245,20 @@ export default function PlacesMap({
     }
 
     // Drag is always user initiated; zoom/pan from fitBounds and resize must not hide UI.
-    const userBrowse = () => browsing();
+    const userBrowse = () => {
+      if (!preview) {
+        browsing();
+      }
+    };
 
     const userKey = (event: KeyboardEvent) => {
-      if (event.target !== map.getContainer() || event.altKey || event.ctrlKey || event.metaKey) {
+      if (
+        preview ||
+        event.target !== map.getContainer() ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey
+      ) {
         return;
       }
       if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "+", "-", "="].includes(event.key)) {
@@ -257,13 +267,17 @@ export default function PlacesMap({
     };
 
     const userWheel = (event: WheelEvent) => {
-      if (event.deltaY) {
+      if (
+        !preview &&
+        event.deltaY &&
+        (event.deltaY < 0 ? map.getZoom() < map.getMaxZoom() : map.getZoom() > map.getMinZoom())
+      ) {
         browsing();
       }
     };
 
     const userTouch = (event: TouchEvent) => {
-      if (event.touches.length > 1) {
+      if (!preview && event.touches.length > 1) {
         browsing();
       }
     };
@@ -275,7 +289,7 @@ export default function PlacesMap({
     };
 
     const surface = map.getContainer();
-    map.on("dragstart", userBrowse);
+    map.on("dragstart boxzoomend", userBrowse);
     surface.addEventListener("keydown", userKey);
     surface.addEventListener("wheel", userWheel, { passive: true });
     surface.addEventListener("touchmove", userTouch, { passive: true });
@@ -310,7 +324,14 @@ export default function PlacesMap({
     group.on("clusterclick clusterkeypress", (event: L.LeafletEvent) => {
       if (event.type === "clusterkeypress") {
         const key = (event as L.LeafletKeyboardEvent).originalEvent;
-        if (key.key !== "Enter" && key.key !== " ") {
+        if (
+          key.repeat ||
+          key.altKey ||
+          key.ctrlKey ||
+          key.metaKey ||
+          key.isComposing ||
+          (key.key !== "Enter" && key.key !== " ")
+        ) {
           return;
         }
         key.preventDefault();
@@ -331,18 +352,25 @@ export default function PlacesMap({
         cluster.zoomToBounds({ padding: [36, 36], animate: false });
       }
     });
-    const resize = new ResizeObserver(() => map.invalidateSize({ pan: true, animate: false }));
-    resize.observe(container.current!);
+
+    const invalidate = () => {
+      map.invalidateSize({ pan: true, animate: false });
+    };
+
+    const resize = typeof ResizeObserver === "function" ? new ResizeObserver(invalidate) : null;
+    resize?.observe(container.current!);
+    window.addEventListener("resize", invalidate);
 
     return () => {
-      resize.disconnect();
+      resize?.disconnect();
+      window.removeEventListener("resize", invalidate);
 
       surface.removeEventListener("keydown", userKey);
       surface.removeEventListener("wheel", userWheel);
       surface.removeEventListener("touchmove", userTouch);
       surface.removeEventListener("click", userZoomButton, true);
       surface.removeEventListener("dblclick", userBrowse);
-      map.off("dragstart", userBrowse);
+      map.off("dragstart boxzoomend", userBrowse);
       map.off("moveend zoomend resize", visibilityChanged);
       map.remove();
       markersRef.current.clear();
@@ -472,7 +500,14 @@ export default function PlacesMap({
       marker.on("click keypress", (event: L.LeafletEvent) => {
         if (event.type === "keypress") {
           const key = (event as L.LeafletKeyboardEvent).originalEvent;
-          if (key.key !== "Enter" && key.key !== " ") {
+          if (
+            key.repeat ||
+            key.altKey ||
+            key.ctrlKey ||
+            key.metaKey ||
+            key.isComposing ||
+            (key.key !== "Enter" && key.key !== " ")
+          ) {
             return;
           }
           key.preventDefault();
@@ -575,6 +610,7 @@ export default function PlacesMap({
         <div className="map-frame">
           <div
             ref={container}
+            role="group"
             className="places-map"
             aria-label={t(preview ? "mapPreview" : "mapInstructions")}
           />

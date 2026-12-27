@@ -44,7 +44,7 @@ export function ImportDialog({
   ).length;
   const [replace, setReplace] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Message | null>(null);
   const active = useRef(true);
   const writeAllowed = useRef(canWrite);
   writeAllowed.current = canWrite;
@@ -57,26 +57,30 @@ export function ImportDialog({
   }, [workspace]);
 
   async function apply() {
-    if (!writeAllowed.current) {
+    if (busy || !writeAllowed.current) {
       return;
     }
     if (replace && !confirm(t("confirmReplace"))) {
       return;
     }
     setBusy(true);
-    setError("");
+    setError(null);
     const valid = captureOperation?.() ?? (() => true);
 
     const isCurrent = () => active.current && writeAllowed.current && valid();
 
     try {
-      await importBackup(workspace, backup, replace, isCurrent);
+      await importBackup(workspace, backup, replace, isCurrent, records);
       if (isCurrent()) {
         onComplete();
       }
     } catch (e) {
       if (isCurrent()) {
-        setError(t(libraryErrorMessage(e)));
+        setError(
+          e instanceof Error && e.message === "invalidPhoto"
+            ? "invalidImport"
+            : libraryErrorMessage(e),
+        );
       }
     } finally {
       if (active.current) {
@@ -86,7 +90,15 @@ export function ImportDialog({
   }
 
   return (
-    <Sheet title={t("importTitle")} onClose={onClose} closeLabel={t("close")}>
+    <Sheet
+      title={t("importTitle")}
+      onClose={() => {
+        if (!busy) {
+          onClose();
+        }
+      }}
+      closeLabel={t("close")}
+    >
       <div className="stack">
         <p>
           <strong>
@@ -110,7 +122,10 @@ export function ImportDialog({
             name="backup-import-mode"
             disabled={busy || !canWrite}
             checked={!replace}
-            onChange={() => setReplace(false)}
+            onChange={() => {
+              setError(null);
+              setReplace(false);
+            }}
           />
           <span>
             <strong>{t("merge")}</strong>
@@ -123,7 +138,10 @@ export function ImportDialog({
             name="backup-import-mode"
             disabled={busy || !canWrite}
             checked={replace}
-            onChange={() => setReplace(true)}
+            onChange={() => {
+              setError(null);
+              setReplace(true);
+            }}
           />
           <span>
             <strong>{t("replace")}</strong>
@@ -133,7 +151,7 @@ export function ImportDialog({
         {replace && <p role="status">{t("replaceImpact").replace("{count}", String(removed))}</p>}
         {(error || !canWrite) && (
           <p className="error" role="alert">
-            {canWrite ? error : t("familyAccessEnded")}
+            {canWrite ? error && t(error) : t("familyAccessEnded")}
           </p>
         )}
         <button
@@ -164,7 +182,7 @@ export function DevicePlaceTransfer({
   onRetry: () => void;
   captureOperation?: () => () => boolean;
 }) {
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Message | null>(null);
   const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [deferred, setDeferred] = useState(false);
@@ -212,7 +230,7 @@ export function DevicePlaceTransfer({
         }
       } catch (error) {
         if (isCurrent()) {
-          setError(callbacks.current.t(libraryErrorMessage(error, "transferSaveFailed")));
+          setError(libraryErrorMessage(error, "transferSaveFailed"));
         }
       } finally {
         if (isCurrent()) {
@@ -236,8 +254,8 @@ export function DevicePlaceTransfer({
       aria-label={t("privateLibrary")}
     >
       <p>{t(deferred ? "transferDeferred" : busy ? "reconcilePending" : "transferSaveFailed")}</p>
-      {!busy && !deferred && error !== t("transferSaveFailed") && (
-        <p className="muted small">{error}</p>
+      {!busy && !deferred && error !== "transferSaveFailed" && (
+        <p className="muted small">{t(error)}</p>
       )}
       <button
         className="button outline"

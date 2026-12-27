@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import { HardDrive } from "lucide-react";
 import { ROUTE_QUOTA } from "../../shared/routes";
 import { PHOTO_COUNT, PHOTO_QUOTA } from "../../shared/photos";
-import { geometryUsage } from "../foundation/route-store";
-import { workspacePhotos } from "../foundation/photo-store";
+import { geometryUsage, watchGeometry } from "../foundation/route-store";
+import { workspacePhotos, watchPhoto } from "../foundation/photo-store";
 import type { Message } from "../foundation/i18n";
 
 export function LibraryStorage({
@@ -44,21 +44,30 @@ export function LibraryStorage({
       );
     };
 
-    const changed = (event: Event) => {
-      if ((event as CustomEvent).detail?.workspace === workspace) {
-        refresh();
+    let queued = false;
+
+    const changed = () => {
+      if (queued) {
+        return;
       }
+      queued = true;
+      queueMicrotask(() => {
+        queued = false;
+        if (active) {
+          refresh();
+        }
+      });
     };
 
-    window.addEventListener("places-photos", changed);
-    window.addEventListener("places-route-files", changed);
+    const photos = watchPhoto(workspace, null, changed);
+    const routes = watchGeometry(workspace, null, changed);
     refresh();
     window.addEventListener("focus", refresh);
 
     return () => {
       active = false;
-      window.removeEventListener("places-photos", changed);
-      window.removeEventListener("places-route-files", changed);
+      photos();
+      routes();
       window.removeEventListener("focus", refresh);
     };
   }, [workspace]);
@@ -75,7 +84,9 @@ export function LibraryStorage({
         {t("onThisDevice")}
       </h4>
       {failed ? (
-        <p className="error">{t("spaceFailure")}</p>
+        <p className="error" role="alert">
+          {t("spaceFailure")}
+        </p>
       ) : usage ? (
         (
           [

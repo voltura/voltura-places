@@ -122,8 +122,12 @@ export function CategoryEditor({
                     })
                   }
                 >
-                  <option value="en">English</option>
-                  <option value="sv">Svenska</option>
+                  <option value="en" lang="en">
+                    English
+                  </option>
+                  <option value="sv" lang="sv">
+                    Svenska
+                  </option>
                 </SelectField>
               </div>
             </div>
@@ -137,6 +141,8 @@ export function CategoryEditor({
               )}
               <input
                 id="category-name"
+                lang={categoryEdit.nameLanguage}
+                aria-describedby="category-name-hint"
                 value={categoryEdit.names[categoryEdit.nameLanguage] ?? ""}
                 placeholder={categoryEdit.names.en?.trim() || categoryEdit.names.sv?.trim() || ""}
                 maxLength={60}
@@ -153,7 +159,9 @@ export function CategoryEditor({
                 }
               />
             </span>
-            <p className="muted small category-name-hint">{t("categoryNameHint")}</p>
+            <p id="category-name-hint" className="muted small category-name-hint">
+              {t("categoryNameHint")}
+            </p>
           </div>
           <CategoryAppearancePicker
             icon={categoryEdit.icon}

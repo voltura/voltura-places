@@ -93,7 +93,13 @@ export default function MapSearchMap({
         marker.on("click", () => onSelect?.(result.id));
       }
       marker.getElement()?.addEventListener("keydown", (event) => {
-        if (event.key !== "Enter" && event.key !== " ") {
+        if (
+          event.altKey ||
+          event.ctrlKey ||
+          event.metaKey ||
+          event.isComposing ||
+          (event.key !== "Enter" && event.key !== " ")
+        ) {
           return;
         }
         event.preventDefault();
@@ -104,14 +110,19 @@ export default function MapSearchMap({
       });
       markers.current.set(result.id, marker);
     }
-    const observer = new ResizeObserver(() =>
-      instance.invalidateSize({ pan: true, animate: false }),
-    );
-    observer.observe(surface.current!);
+
+    const resize = () => {
+      instance.invalidateSize({ pan: true, animate: false });
+    };
+
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(resize) : null;
+    observer?.observe(surface.current!);
+    window.addEventListener("resize", resize);
     const installed = markers.current;
 
     return () => {
-      observer.disconnect();
+      observer?.disconnect();
+      window.removeEventListener("resize", resize);
       instance.remove();
       installed.clear();
       map.current = null;
@@ -145,7 +156,7 @@ export default function MapSearchMap({
     }
     const instance = map.current;
     const marker = selected ? markers.current.get(selected) : null;
-    if (instance && marker && !instance.getBounds().contains(marker.getLatLng())) {
+    if (instance && marker && !instance.getBounds().pad(-0.1).contains(marker.getLatLng())) {
       instance.panTo(marker.getLatLng(), { animate: false });
     }
   }, [selected, results, onSelect, onPick]);
@@ -160,6 +171,7 @@ export default function MapSearchMap({
       <div className="map-search-canvas">
         <div
           ref={surface}
+          role="region"
           className="places-map"
           aria-label={t(
             onPick ? (results.length ? "mapSearchAdjustHint" : "dropPinHint") : "mapInstructions",

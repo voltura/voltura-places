@@ -17,6 +17,7 @@ export function usePreferences() {
     const { value, saved } = storePreferences(current.current, pending);
     unsaved.current = saved ? {} : pending;
     if (
+      current.current.compactRows !== value.compactRows ||
       Object.entries(value).some(
         ([key, field]) => current.current[key as keyof Preferences] !== field,
       )
@@ -70,9 +71,21 @@ export function usePreferences() {
       } catch {}
     };
 
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted) {
+        const next = { ...loadPreferences(current.current), ...unsaved.current };
+        current.current = next;
+        setState(next);
+      }
+    };
+
+    window.addEventListener("pageshow", restore);
     window.addEventListener("storage", synchronize);
 
-    return () => window.removeEventListener("storage", synchronize);
+    return () => {
+      window.removeEventListener("pageshow", restore);
+      window.removeEventListener("storage", synchronize);
+    };
   }, [commit]);
   useEffect(() => {
     document.documentElement.lang = preferences.language;

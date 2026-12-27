@@ -77,7 +77,16 @@ for (const activation of ["Update now", "another tab", "a delayed update"] as co
       await expect(prompt).toHaveCount(0);
       if (activation !== "another tab") {
         await expect
-          .poll(() => page.evaluate(() => !!navigator.serviceWorker.controller))
+          .poll(() =>
+            page
+              .evaluate(() => !!navigator.serviceWorker.controller)
+              .catch((error: Error) => {
+                if (error.message.includes("Execution context was destroyed")) {
+                  return false;
+                }
+                throw error;
+              }),
+          )
           .toBe(true);
       }
       await expect(page.locator(".save-here")).toBeEnabled();

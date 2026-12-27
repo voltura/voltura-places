@@ -1,3 +1,4 @@
+import { ApiError } from "../foundation/http";
 import { sameValue } from "../foundation/library-records";
 import {
   createRouteShare,
@@ -23,6 +24,28 @@ import { synchronize } from "../foundation/sync";
 import { libraryErrorMessage, type Message } from "../foundation/i18n";
 import type { Session } from "./useSession";
 import type { WorkspaceController } from "./useWorkspace";
+
+function shareFailure(error: unknown): Message {
+  if (!navigator.onLine) {
+    return "syncOfflineDetail";
+  }
+  if (error instanceof ApiError) {
+    if (error.status === 429) {
+      return "routeShareLimit";
+    }
+    if (error.status === 401) {
+      return "syncSignInDetail";
+    }
+    if (error.status === 403) {
+      return "syncAccessDeniedDetail";
+    }
+  }
+  if (error instanceof Error && error.message === "placeChanged") {
+    return "routeChanged";
+  }
+
+  return "routeShareFailed";
+}
 
 export function useSharing({
   session,
@@ -52,7 +75,10 @@ export function useSharing({
     snapshot: RouteSnapshot;
   } | null>(null);
   const [routeShareBusy, setRouteShareBusy] = useState(false);
-  const [routeShareError, setRouteShareError] = useState("");
+  const [routeShareError, setRouteShareError] = useState<Message | null>(null);
+  const [destinationError, setDestinationError] = useState<Message | null>(null);
+  const [savingRoute, setSavingRoute] = useState(false);
+  const pendingRoute = useRef<symbol | null>(null);
   const [shared, setShared] = useState(() => parseShare(location.hash));
   const [sharePlace, setSharePlace] = useState<PlaceRecord | null>(null);
   const [menu, setMenu] = useState<PlaceRecord | null>(null);
@@ -66,20 +92,24 @@ export function useSharing({
   callbacks.current = { notify };
   useEffect(() => setCopyGroupPicker(false), [menu, sharePlace]);
   useEffect(() => {
+    let request: AbortController | undefined;
+
     const consume = () => {
       const hash = location.hash;
       if (!hash.startsWith("#route=") && !hash.startsWith("#place=")) {
         return;
       }
       const revision = ++sharedRevision.current;
+      request?.abort();
       setRouteSnapshot(null);
       setShared(null);
-      setRouteShareError("");
+      setDestinationError(null);
       if (hash.startsWith("#route=")) {
         history.replaceState(history.state, "", location.pathname + location.search);
         const token = hash.slice(7);
         if (/^[a-f0-9]{64}$/.test(token)) {
-          void fetchRouteShare(token)
+          request = new AbortController();
+          void fetchRouteShare(token, request.signal)
             .then((snapshot) => {
               if (revision === sharedRevision.current) {
                 setRouteSnapshot({ id: crypto.randomUUID(), snapshot });
@@ -136,8 +166,11 @@ export function useSharing({
       return;
     }
     if (p.kind === "route") {
+      if (routeShareBusy || !workspace.canWriteNow()) {
+        return;
+      }
       setRouteShareBusy(true);
-      setRouteShareError("");
+      setRouteShareError(null);
       try {
         if (!operations.account || !navigator.onLine) {
           throw new Error("shareUnavailable");
@@ -149,24 +182,29 @@ export function useSharing({
         const latest = (await readWorkspace(workspace.scope)).records.find((r) => r.id === p.id);
         if (
           !latest ||
+          latest.kind !== "route" ||
           latest.deleted ||
           latest.dirty ||
           latest.conflict ||
           latest.revision < 1 ||
           !sameValue(latest.value, p.value)
         ) {
-          throw new Error("shareUnavailable");
+          throw new Error(
+            latest && !latest.deleted && !sameValue(latest.value, p.value)
+              ? "placeChanged"
+              : "shareUnavailable",
+          );
         }
         if (!rendered.isCurrent() || !workspace.canWriteNow()) {
           return;
         }
         const url = await createRouteShare(workspace.scope, p.id, latest.revision);
-        if (rendered.isCurrent()) {
+        if (rendered.isCurrent() && workspace.canWriteNow()) {
           await copy(url, "shareReady");
         }
-      } catch {
+      } catch (error) {
         if (rendered.isCurrent()) {
-          setRouteShareError(t("routeShareFailed"));
+          setRouteShareError(shareFailure(error));
         }
       } finally {
         if (rendered.isCurrent()) {
@@ -302,16 +340,16 @@ export function useSharing({
     if (!rendered.isCurrent() || !workspace.canWriteNow()) {
       return;
     }
-    setRouteShareError("");
+    setRouteShareError(null);
     setRouteShareBusy(true);
     try {
       await revokeRouteShare(workspace.scope, id);
       if (rendered.isCurrent()) {
         notify("routeRevoked");
       }
-    } catch {
+    } catch (error) {
       if (rendered.isCurrent()) {
-        setRouteShareError(t("routeShareFailed"));
+        setRouteShareError(shareFailure(error));
       }
     } finally {
       if (rendered.isCurrent()) {
@@ -321,7 +359,7 @@ export function useSharing({
   };
 
   const saveIncomingRoute = async (destination: string) => {
-    if (!routeSnapshot || routeShareBusy) {
+    if (!routeSnapshot || pendingRoute.current) {
       return;
     }
     const revision = sharedRevision.current;
@@ -338,10 +376,17 @@ export function useSharing({
         ? destination === familyKey(op.account!, family)
         : destination === (op.account ?? "guest"));
 
-    setRouteShareBusy(true);
-    setRouteShareError("");
+    const pending = Symbol();
+    pendingRoute.current = pending;
+    setSavingRoute(true);
+    setDestinationError(null);
     try {
-      await saveRouteSnapshot(destination, routeSnapshot.id, routeSnapshot.snapshot, current);
+      await saveRouteSnapshot(
+        destination,
+        routeSnapshot.id,
+        routeSnapshot.snapshot,
+        () => current() && pendingRoute.current === pending && revision === sharedRevision.current,
+      );
       if (current()) {
         setRouteSnapshot((current) => (current === routeSnapshot ? null : current));
         await workspace.refresh();
@@ -352,22 +397,30 @@ export function useSharing({
           void synchronize(destination, () => {}, current);
         }
       }
-    } catch {
+    } catch (error) {
       if (op.isCurrent() && revision === sharedRevision.current) {
-        setRouteShareError(t("routeDestinationFailed"));
+        setDestinationError(
+          family && !destinationCurrent()
+            ? "familyAccessEnded"
+            : libraryErrorMessage(error, "routeDestinationFailed"),
+        );
       }
     } finally {
-      if (op.isCurrent()) {
-        setRouteShareBusy(false);
+      if (pendingRoute.current === pending) {
+        pendingRoute.current = null;
+        setSavingRoute(false);
       }
     }
   };
 
-  useEffect(() => setRouteShareError(""), [sharePlace, routeSnapshot]);
+  useEffect(() => setRouteShareError(null), [sharePlace]);
 
   const reset = () => {
-    setRouteShareError("");
+    setRouteShareError(null);
     setRouteShareBusy(false);
+    pendingRoute.current = null;
+    setSavingRoute(false);
+    setDestinationError(null);
     copyInProgress.current = null;
     sharedSavePending.current = null;
     setSharePlace(null);
@@ -381,7 +434,9 @@ export function useSharing({
     routeSnapshot,
     setRouteSnapshot,
     routeShareBusy,
-    routeShareError,
+    routeShareError: routeShareError ? t(routeShareError) : "",
+    destinationError: destinationError ? t(destinationError) : "",
+    savingRoute,
     revokeRoute,
     saveIncomingRoute,
     shared,

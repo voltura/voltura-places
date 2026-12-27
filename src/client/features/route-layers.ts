@@ -71,7 +71,13 @@ export function routeLayers(
     element?.setAttribute("aria-pressed", String(route.id === selected));
     marker.on("click", () => onSelect(route.id));
     element?.addEventListener("keydown", (event) => {
-      if (event.key !== "Enter" && event.key !== " ") {
+      if (
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.isComposing ||
+        (event.key !== "Enter" && event.key !== " ")
+      ) {
         return;
       }
       event.preventDefault();
@@ -197,6 +203,14 @@ export function routeLayers(
     void render();
   };
 
+  const reconnect = () => {
+    if (!provided && records.some((record) => record.kind === "route" && record.id === selected)) {
+      changed();
+    }
+  };
+
+  window.addEventListener("online", reconnect);
+
   const selectedRecord = records.find((r) => r.id === selected);
   const stopWatching =
     !provided && selectedRecord?.kind === "route"
@@ -210,6 +224,7 @@ export function routeLayers(
     disposed = true;
     generation++;
     stopWatching?.();
+    window.removeEventListener("online", reconnect);
     map.off("moveend", changed);
     window.removeEventListener("online", changed);
     layer.remove();

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { collectionKey } from "../../shared/model";
 import { ListFilter, LocateFixed, Navigation, X } from "lucide-react";
 import {
   defaultFilters,
@@ -40,6 +41,7 @@ export function FilterButton(props: SheetProps) {
         type="button"
         className={"visit-filter icon-button" + (active ? " active" : "")}
         aria-label={t("visitFilter")}
+        aria-description={active ? t("activeFilters") : undefined}
         data-tooltip={t("visitFilter")}
         aria-haspopup="dialog"
         aria-expanded={open}
@@ -71,8 +73,10 @@ function FilterSheet({
 }: SheetProps & { close: () => void }) {
   const [reset, setReset] = useState(false);
   const [next, setNext] = useState(extra);
+  const collection =
+    collections.find((name) => collectionKey(name) === collectionKey(next.collection)) ?? "";
   const [visit, setVisit] = useState(visitFilter);
-  const [compact, compactChange] = useState(!!prefs.compactRows);
+  const [compact, compactChange] = useState<boolean | undefined>(undefined);
   const [finding, setFinding] = useState(false);
   const [failure, setFailure] = useState<Message | null>(null);
   const cancel = useRef<() => void>(() => {});
@@ -106,9 +110,11 @@ function FilterSheet({
     if (reset) {
       clearFilters();
     }
-    setExtra(next);
+    setExtra({ ...next, collection });
     setVisitFilter(visit);
-    setCompact(compact);
+    if (compact !== undefined) {
+      setCompact(compact);
+    }
     onClearMapFocus();
     close();
   };
@@ -183,7 +189,7 @@ function FilterSheet({
           <label>
             {t("collections")}
             <SelectField
-              value={next.collection}
+              value={collection}
               onChange={(e) => setNext({ ...next, collection: e.target.value })}
             >
               <option value="">{t("allCollections")}</option>
@@ -202,6 +208,7 @@ function FilterSheet({
             </span>
             <SelectField
               value={next.radius}
+              aria-describedby="nearby-help"
               onChange={(e) => {
                 cancel.current();
                 setFinding(false);
@@ -217,7 +224,9 @@ function FilterSheet({
               ))}
             </SelectField>
           </label>
-          <p className="small muted">{t("nearbyHelp")}</p>
+          <p className="small muted" id="nearby-help">
+            {t("nearbyHelp")}
+          </p>
           {failure && (
             <p role="alert" className="error">
               {t(failure)}
@@ -246,7 +255,7 @@ function FilterSheet({
           {t("compactRows")}
           <input
             type="checkbox"
-            checked={compact}
+            checked={compact ?? !!prefs.compactRows}
             onChange={(e) => compactChange(e.target.checked)}
           />
         </label>

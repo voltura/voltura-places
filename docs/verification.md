@@ -1,3 +1,231 @@
+# 0.6.6 — Bug fixes, 27 December 2026
+
+These 200 cases come from source review and automated checks against 0.6.5. Some share a fix. The list includes accessibility and browser compatibility issues. It does not represent 200 independent reproductions. Browser checks use emulated devices and simulated locations. Regression coverage includes a stale Replace confirmation, a damaged path cache, a mismatched export summary, coordinate validation and shared route handling.
+
+## Installation, preferences and browser events
+
+1. A normal tab entering element fullscreen discarded the installation offer.
+2. An installed minimal UI or window-controls-overlay window could show installation instructions.
+3. An already consumed browser prompt could replace a new offer when dispatched again.
+4. A rejected userChoice went unhandled while prompt() was unresolved.
+5. Embedded iOS web views with a Safari marker could receive Safari menu instructions.
+6. Android in-app browsers without a WebView marker could receive Chrome menu steps.
+7. Desktop shells with a Chrome marker, including Electron, advertised a missing browser install menu.
+8. Separately branded Chromium browsers such as Yandex Browser were treated as Google Chrome.
+9. A timed-out reporting request that failed to settle blocked every future report.
+10. A delayed storage event could override an unsaved reporting opt-out.
+11. Page suspension could leave an activity request in flight across a cached navigation.
+12. Restoring a frozen page ignored preference changes from other tabs.
+13. Removing the optional compact-row setting during a concurrent preference merge could leave compact rows enabled.
+14. A width change before the browsing listener attached left the wrong layout active.
+15. A disposed update watcher could still start a network check.
+16. Returning from browser history could leave an update undetected until the next polling interval.
+17. A failed activation message hid the retry button.
+18. An update check finishing after monitor replacement could overwrite the new monitor’s notice.
+19. Disconnecting during an update check incorrectly reported a server outage.
+20. The map chooser copied small coordinates in scientific notation.
+
+## Library, collections and photos
+
+21. Place details copied tiny coordinates in exponent form, which manual entry rejects.
+22. The visit selector presented account changes and edit conflicts as device storage failures.
+23. A route with a custom category had no spoken route type in details.
+24. A list row with a route icon did not expose its record type to screen readers.
+25. The distance from the user had no spoken distinction from the length of the route.
+26. Route action buttons were labeled Edit place.
+27. The row actions control did not expose its dialog behavior.
+28. Missing IntersectionObserver disabled the paginated list including its manual button.
+29. A queued visibility callback could add an extra batch after disconnect.
+30. Split selection could be outside the scrolling pane while still within the window bounds.
+31. Thumbnails crashed in browsers without visibility observation.
+32. A broken thumbnail could cover the category fallback with a broken-image icon.
+33. A failed full image decode left a fullscreen action for a broken image.
+34. The asynchronously loaded photo failure was silent for screen readers.
+35. Photo selection errors stayed in the previous language after a preference change.
+36. Reading a photo without GPS provided no live status to an assistive reader.
+37. The bilingual category input inherited the interface language instead of the selected name language.
+38. The one-name fallback instruction was disconnected from category input.
+39. Pinch zoom could collapse the category editor by treating the zoomed viewport as keyboard space.
+40. The category editor could fail to open without ResizeObserver.
+41. A newly added collection vanished from the picker when deselected.
+42. Choosing a collection moved it to another position while navigating the list.
+43. Closing the collection sheet mid-save hid failures and discarded the pending selection.
+44. Editing a rejected collection left the old error attached to the corrected name.
+45. Long pasted collection names were silently truncated and could target a different existing collection.
+46. Imported category ID all collided with the All filter.
+47. Ordinary spaced searches failed across line breaks in notes.
+48. Searching a name followed by a category missed records without descriptions because the index inserted two spaces.
+49. Removing an active filter by keyboard left focus on the document.
+50. Keyboard activation of Clear search dropped focus when the button disappeared.
+51. A conflict displayed a category’s fallback name instead of its selected translation.
+52. Repeated Keep both actions had no record context.
+53. The library result count changed silently as a query was entered.
+54. The filter button’s active dot was hidden from assistive readers.
+55. Applying unrelated filters could overwrite another tab’s compact-row change.
+56. A removed or recased collection could be reapplied from a stale filter sheet.
+57. The nearby filter’s GPS instructions were not associated with the distance selector.
+
+## Location review and map search
+
+58. A blocked geolocation property could throw before acquisition error handling ran.
+59. A position with a string timestamp could pass the freshness check and produce the wrong capture time.
+60. A missing position object threw instead of being rejected by the fix validator.
+61. A permission-listener cleanup exception interrupted GPS watch and timer cleanup.
+62. Denial while waiting for the first fix could appear as a timeout.
+63. A transient provider error during a denial retry masked permission refusal at the deadline.
+64. A throwing permission listener prevented the fallback recovery poll from starting.
+65. A backward clock adjustment admitted fixes beyond the review deadline.
+66. An expired review still announced a successful search with no usable reading.
+67. Returning from a suspended tab could leave stale review controls enabled.
+68. A confirm click in the interval before the expiry timer ran could silently do nothing.
+69. Distance sorting in map search had no deadline while the permission prompt was open.
+70. A second provider callback could change a completed distance-sort result.
+71. Unavailable GPS support was misreported as a failed map search location reading.
+72. A rejected map query was reported as a general service outage.
+73. The search input lacked an association with its validation error and stayed unfocused after rejection.
+74. Retry submitted the previous query even after the visible query changed.
+75. Rate-limited map searches lacked the retry action offered after temporary failures.
+76. Duplicate result identifiers could select the wrong pin and location to save.
+77. Search result pins activated on modified key combinations and during text composition.
+78. A search pin close to the map edge was only partially visible when selected.
+79. The search and point-picker canvases used an accessible name on a generic element that cannot be named.
+80. The search map could not initialize in the absence of ResizeObserver.
+81. The map search result list did not announce the number of matches.
+82. The fixed Add and Adjust actions did not identify which search result they would affect.
+
+## Background GPS, following and recording previews
+
+83. A restricted Permissions API getter could break library startup.
+84. A failed permission listener registration prevented already granted background distance updates.
+85. Permission listener removal errors could leak the library visibility listener.
+86. The background distance poll kept requesting GPS after a silent permission revocation.
+87. A cached navigation could restore a stale library position before the next poll.
+88. A queued list-focus callback could put an older position back into the list after cleanup.
+89. Route following kept accepting callbacks from a watch after permission denial.
+90. Returning to a denied follow session requested GPS again without explicit Retry.
+91. A synchronous wake-lock release failure interrupted follow cleanup.
+92. A failed watch setup left the screen wake lock held.
+93. A future-dated fix extended the follow marker’s lifetime beyond fifteen seconds.
+94. Wheel input at a zoom limit paused automatic centering without changing zoom.
+95. Box zoom did not pause centering and the next reading undid the user’s chosen view.
+96. Changing language panned the follow map without a new fix.
+97. An offline follow map lacked a finite maximum zoom without a tile layer.
+98. A follow map failed to mount without resize observation.
+99. The live map’s instructions were attached to an unnamed generic container.
+100.  A restored connection did not recover a failed follow path until manual retry.
+101.  A path downloaded in another tab left the open follow view showing a failure.
+102.  Concurrent GPS and route download failures exposed indistinguishable Retry actions.
+103.  The route progress meter announced two distances without saying which was the total.
+104.  Wheel or touch gestures on the static map preview could trigger browsing behavior.
+105.  At the map zoom limit wheel input could hide the save controls without changing the map.
+106.  Box zoom skipped the library’s normal map-browsing behavior.
+107.  Repeated keyboard events could open a place or cluster more than once.
+108.  Modified shortcuts could activate route endpoints.
+109.  The library map could fail completely without a ResizeObserver.
+110.  The library map keyboard instructions were attached to a generic container with no naming role.
+111.  A selected path that failed offline stayed absent after reconnecting until the map moved.
+112.  Storage used by another route download was missing from an active recording’s capacity estimate.
+113.  Failure to read the route quota could display an invented free-space estimate.
+114.  An older map snapshot remained visible after reading the latest recorded points failed.
+115.  A draft read failure was misidentified as a failed map module download.
+116.  A failed recording preview could not be retried while recording was paused.
+
+## Backup, restore and offline files
+
+117. Replace could discard intervening edits after confirmation without checking the reviewed snapshot in the write transaction.
+118. The import dialog offered a restore when a referenced route path was missing.
+119. An unexpected or duplicate path attachment reached confirmation despite an invalid manifest.
+120. A path with invalid JSON or an invalid segment structure passed file selection.
+121. A path filed under the wrong content ID appeared restorable.
+122. Inconsistent route summaries reached confirmation even when the path contradicted them.
+123. An oversized set of route attachments reached confirmation before the device quota check.
+124. A large restore compared every path with every route, blocking the interface unnecessarily.
+125. Superseded imports continued computing path digests after a workspace change.
+126. Export could produce a file that failed restore because its route summary disagreed with the saved path.
+127. An export could exceed the file picker’s restore size limit, including from indentation alone.
+128. Backups made on the same day requested identical filenames.
+129. An exception while starting the download leaked the in-memory backup URL.
+130. Large downloads could lose their object URL after only one second.
+131. The export notice claimed the backup was saved before the browser finished downloading.
+132. Export showed an attachment or storage error when the session needed renewal.
+133. Export hid local attachment capacity problems behind a generic failure.
+134. Dismissed backup reads still decoded the entire file.
+135. A file selection could reappear after resetting the current workspace.
+136. An unreadable backup was reported as malformed content.
+137. A valid backup over its photo budget was reported as corrupt.
+138. A failed JPEG pixel decode during import was reported as a device write failure.
+139. The import sheet could be dismissed while its write was pending.
+140. Switching import modes kept the previous mode’s error visible.
+141. Transfer errors stayed in the old language after a language change.
+142. Import guidance omitted routes from the supported contents.
+143. A malformed cached path could reach the map renderer without shape validation.
+144. Valid geometry stored under the wrong ID could display a different route.
+145. Importing a correct backup could not repair damaged route bytes with an existing ID.
+146. Route responses for an account that had already changed were left downloading.
+147. A stream cancellation failure could mask the original route download error.
+148. Invalid route response shapes could surface as unrelated schema exceptions.
+149. A denied route download was reported as a missing file.
+150. Storage totals ignored attachment changes broadcast from another tab.
+151. Device storage read failures were silent to screen readers.
+152. The offline download action could continue after access was revoked.
+153. Returning to a details view could show stale offline availability when tab notifications were unavailable.
+154. The offline panel advised checking the connection for quota and session failures.
+155. Offline availability changes lacked live feedback.
+
+## Editing and draft recovery
+
+156. Manual entry rejected the typographic minus sign used in the coordinate guidance.
+157. A rejected coordinate pair left keyboard focus on Save.
+158. The editor failed to identify which coordinate was invalid to assistive technology.
+159. A legacy draft with only one coordinate could hide manual entry.
+160. Invalid draft accuracy values could trap a draft behind unrelated coordinate errors.
+161. A saved comparison base for a different record could be used during draft recovery.
+162. Automatic location refinement could restart over an explicitly recaptured fix with the same coordinates and accuracy.
+163. A transient draft write failure blocked an update with no direct retry.
+164. A missing category showed the generic label instead of the customized fallback category.
+165. A restricted location getter could crash the editor’s location button.
+166. A previous GPS error remained visible after opening and cancelling a new review.
+167. GPS updates could modify a draft behind a discard or delete confirmation.
+168. The Cancel action remained enabled while photo processing blocked it.
+169. A cancelled pointer gesture could select the entire suggested name on a later release.
+170. Editor errors stayed in the previous interface language.
+171. A collection recased in another tab could appear unchecked or be impossible to deselect.
+172. The collection length or count error was disconnected from its input.
+
+## Public usage statistics and promo pages
+
+173. The activity panel claimed history began with the current release even when no history date was available.
+174. An unavailable refresh could leave the previous history date next to blank metrics.
+175. A history start later than the report time was displayed as valid.
+176. The 30-day total could be displayed below a shorter activity window.
+177. An impossible personal average could be displayed for an empty account base or above all cloud places combined.
+178. A visible page could show yesterday’s Today count after Stockholm midnight.
+179. Resuming a sleeping device relied on a timer that can pause during sleep, leaving stale figures.
+180. A statistics fetch that ignored abort could block all later refreshes.
+181. Subsequent refreshes left the usage region marked idle during network activity.
+182. The explanation conflated 31-day retention with the rolling 30-day metric and omitted the route exclusion.
+183. Switching promo languages lost valid percent-encoded section anchors.
+184. A page restored from browser history could display the previous theme after a change in another tab.
+185. A deferred close event could clear a newly reopened zoom image.
+186. Zooming an unavailable screenshot left the visitor in an empty dialog.
+187. A browser without element animation support switched the tour image but kept the old zoom target.
+188. Screen readers could not tell the light and dark screenshots of a theme apart.
+189. Changing a tour selection silently replaced the preview outside the reader’s current focus.
+
+## Shared routes
+
+190. A new shared link left the previous preview download running.
+191. An empty photo field passed the route snapshot schema when no photo was referenced.
+192. The shared preview ran nested validation before checking the total route point budget.
+193. A cancelled save of an already stored snapshot could report success.
+194. An incoming route and an outgoing link could display each other’s errors.
+195. A closed or replaced preview could finish saving a stale selection without visible feedback.
+196. A route without a photo was advertised as publishing a photo.
+197. A shared route photo was marked decorative in the incoming preview.
+198. A link rate limit was described as a sync failure and encouraged immediate retries.
+199. A concurrent route edit failed without explaining that the saved version needed review.
+200. A failed destination save hid library capacity and group-access errors.
+
 # 0.6.5 — Development dependency updates, 27 December 2026
 
 The eight open Dependabot alerts on `a962289` affected development tools. Each package below had one copy in `package-lock.json`. The update keeps the existing Vite minor version and the two Workbox overrides. ESLint already allows the patched cross-spawn version.

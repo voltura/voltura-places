@@ -8,6 +8,14 @@ export type FollowLocation = {
 // Following is session-only: no location is stored or sent to the server.
 export function followLocation(publish: (state: FollowLocation) => void) {
   let disposed = false;
+  let denied = false;
+
+  const release = (lock: WakeLockSentinel | undefined) => {
+    try {
+      void lock?.release().catch(() => {});
+    } catch {}
+  };
+
   let generation = 0;
   let watch: number | undefined;
   let expiry: ReturnType<typeof setTimeout> | undefined;
@@ -22,7 +30,7 @@ export function followLocation(publish: (state: FollowLocation) => void) {
       } catch {}
       watch = undefined;
     }
-    void wake?.release().catch(() => {});
+    release(wake);
     wake = undefined;
   };
 
@@ -33,6 +41,11 @@ export function followLocation(publish: (state: FollowLocation) => void) {
     }
     if (document.hidden) {
       publish({ position: null, status: "paused" });
+
+      return;
+    }
+    if (denied) {
+      publish({ position: null, status: "denied" });
 
       return;
     }
@@ -49,7 +62,7 @@ export function followLocation(publish: (state: FollowLocation) => void) {
           if (current()) {
             wake = lock;
           } else {
-            void lock.release().catch(() => {});
+            release(lock);
           }
         })
         .catch(() => {});
@@ -71,12 +84,19 @@ export function followLocation(publish: (state: FollowLocation) => void) {
           clearTimeout(expiry);
           newest = position.timestamp;
           publish({ position, status: "live" });
-          expiry = setTimeout(stale, Math.max(0, 15000 - (Date.now() - position.timestamp)));
+          expiry = setTimeout(
+            stale,
+            Math.max(0, 15000 - Math.max(0, Date.now() - position.timestamp)),
+          );
         },
         (error) => {
           if (current()) {
             clearTimeout(expiry);
-            publish({ position: null, status: error.code === 1 ? "denied" : "unavailable" });
+            if (error?.code === 1) {
+              denied = true;
+              stop();
+            }
+            publish({ position: null, status: denied ? "denied" : "unavailable" });
           }
         },
         { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 },
@@ -84,10 +104,15 @@ export function followLocation(publish: (state: FollowLocation) => void) {
       if (current()) {
         watch = id;
       } else {
-        navigator.geolocation.clearWatch(id);
+        try {
+          navigator.geolocation.clearWatch(id);
+        } catch {}
       }
     } catch {
-      clearTimeout(expiry);
+      if (!current()) {
+        return;
+      }
+      stop();
       publish({ position: null, status: "unavailable" });
     }
   };
@@ -96,7 +121,10 @@ export function followLocation(publish: (state: FollowLocation) => void) {
   start();
 
   return {
-    retry: start,
+    retry: () => {
+      denied = false;
+      start();
+    },
     stop: () => {
       disposed = true;
       document.removeEventListener("visibilitychange", start);

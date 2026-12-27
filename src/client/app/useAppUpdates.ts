@@ -74,6 +74,7 @@ export function useAppUpdates(
     registerSW({
       onRegisteredSW: (_url, registration) => {
         if (registration && !disposed) {
+          monitor.current?.dispose();
           monitor.current = watchForUpdates(
             registration,
             () => {
@@ -126,6 +127,7 @@ export function useAppUpdates(
       }
     } catch {
       finish();
+      setReady(true);
       notify("updateDelayed", true);
     }
   };
@@ -140,6 +142,9 @@ export function useAppUpdates(
     void current
       .check(true)
       .then((result) => {
+        if (monitor.current !== current) {
+          return;
+        }
         if (result === "ready") {
           clearNotice();
           setReady(true);
@@ -150,7 +155,11 @@ export function useAppUpdates(
           result === "current" ? "upToDate" : result === "offline" ? "offline" : "checkingUpdates",
         );
       })
-      .catch(() => notify("serviceUnavailable", true));
+      .catch(() => {
+        if (monitor.current === current) {
+          notify(navigator.onLine ? "serviceUnavailable" : "offline", true);
+        }
+      });
   };
 
   return { ready, dismiss: () => setReady(false), apply, check };

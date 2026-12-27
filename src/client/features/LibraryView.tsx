@@ -1,8 +1,9 @@
+import { categoryName } from "../../shared/category-names";
 import { workspaceIdentity } from "../../shared/families";
 import { ViewSwitch } from "./ViewSwitch";
 import { FilterButton, type FilterProps } from "./LibraryFilters";
 import { LibraryRows, MapSelection } from "./LibraryRows";
-import { defaultFilters, hasLibraryFilters } from "../foundation/library-selectors";
+import { categoryFilter, defaultFilters, hasLibraryFilters } from "../foundation/library-selectors";
 import { formatDistance } from "../foundation/distance";
 import { useMapViewport } from "../ui/useViewport";
 import { CategoryIcon } from "./CategoryAppearance";
@@ -208,9 +209,21 @@ export function LibraryView({
               ? "visitNone"
               : "visitAll",
   );
-  const selectedCategory = categories.find((category) => category.id === filter);
+  const selectedCategory = categories.find((category) => categoryFilter(category.id) === filter);
+
+  const restoreFilterFocus = () => {
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body) {
+        searchField.current
+          ?.closest(".search-row")
+          ?.querySelector<HTMLButtonElement>(".visit-filter")
+          ?.focus({ preventScroll: true });
+      }
+    });
+  };
 
   const clearFilters = () => {
+    restoreFilterFocus();
     setSearch("");
     setFilter("all");
     setVisitFilter("all");
@@ -311,7 +324,7 @@ export function LibraryView({
             {places.length > 0 && !compactHeader && (
               <h1>
                 {title ?? t("library")}
-                <span className="count">
+                <span className="count" aria-live="polite" aria-atomic="true">
                   {hasFilters || view === "gallery"
                     ? `${rendered.length} / ${places.length}`
                     : places.length}
@@ -336,6 +349,9 @@ export function LibraryView({
               <input
                 aria-label={searchLabel}
                 ref={searchField}
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
                 placeholder={searchLabel}
                 value={search}
                 onChange={(e) => {
@@ -347,10 +363,14 @@ export function LibraryView({
                 <button
                   className="icon-button"
                   aria-label={t("clearSearch")}
-                  onClick={() => {
+                  onClick={(event) => {
                     setSearch("");
                     onClearMapFocus();
-                    searchField.current?.blur();
+                    if (event.detail === 0) {
+                      searchField.current?.focus();
+                    } else {
+                      searchField.current?.blur();
+                    }
                   }}
                 >
                   <X size={18} />
@@ -432,10 +452,10 @@ export function LibraryView({
                 .map((c) => (
                   <button
                     key={c.id}
-                    aria-pressed={filter === c.id}
-                    className={filter === c.id ? "active" : ""}
+                    aria-pressed={filter === categoryFilter(c.id)}
+                    className={filter === categoryFilter(c.id) ? "active" : ""}
                     onClick={() => {
-                      setFilter(c.id);
+                      setFilter(categoryFilter(c.id));
                       onClearMapFocus();
                     }}
                   >
@@ -446,7 +466,12 @@ export function LibraryView({
             </nav>
           )}
           {tagged && (
-            <div className="active-filters" role="group" aria-label={t("activeFilters")}>
+            <div
+              className="active-filters"
+              role="group"
+              aria-label={t("activeFilters")}
+              onClick={restoreFilterFocus}
+            >
               {filter !== "all" && (
                 <button
                   className="active-filter"
@@ -535,7 +560,15 @@ export function LibraryView({
                 </p>
               )}
               {!tagged && mapSearchQuery && (
-                <button className="button outline" onClick={clearFilters}>
+                <button
+                  className="button outline"
+                  onClick={(event) => {
+                    clearFilters();
+                    if (event.detail === 0) {
+                      searchField.current?.focus();
+                    }
+                  }}
+                >
                   {t("clearSearch")}
                 </button>
               )}
@@ -589,7 +622,9 @@ export function LibraryView({
                       ? ((r.value.libraryId === workspaceIdentity(workspace ?? "guest").family
                           ? conflictPlaceNames?.get(r.value.placeId)
                           : undefined) ?? t("myVisitStatus"))
-                      : r.value.name}
+                      : r.kind === "category"
+                        ? categoryLabel(r)
+                        : r.value.name}
                   </strong>
                 )}
                 {(["device", "cloud"] as const).map((choice) => {
@@ -610,7 +645,9 @@ export function LibraryView({
                         (version.value.collections?.length
                           ? " · " + version.value.collections.join(", ")
                           : "")
-                      : version.value.name;
+                      : version.kind === "category"
+                        ? categoryName(version.value, prefs.language)
+                        : version.value.name;
 
                   return (
                     <div className="conflict-version" key={choice}>
@@ -633,6 +670,7 @@ export function LibraryView({
                   <button
                     className="button outline"
                     disabled={!canWrite}
+                    aria-description={r.value.name}
                     onClick={() => onResolve(r.id, "both")}
                   >
                     {t(

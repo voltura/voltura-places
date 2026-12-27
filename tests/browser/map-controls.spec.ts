@@ -59,6 +59,7 @@ for (const engine of [chromium, webkit]) {
         .poll(() => page.evaluate(() => document.documentElement.scrollHeight - innerHeight))
         .toBeGreaterThan(0);
       await page.evaluate(() => window.scrollTo(0, 0));
+      await expect.poll(async () => (await measureControl(pin)).radius).toBeGreaterThanOrEqual(24);
       const [shortPin, shortReveal] = await Promise.all([
         measureControl(pin),
         measureControl(reveal),

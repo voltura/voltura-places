@@ -28,6 +28,7 @@ export default function FollowRouteMap({
   const map = useRef<L.Map | null>(null);
   const currentLayer = useRef<L.LayerGroup | null>(null);
   const initialFit = useRef(false);
+  const previousPosition = useRef<GeolocationPosition | null>(null);
   const centring = useRef(true);
   const [centred, setCentred] = useState(true);
   const [offline, setOffline] = useState(!navigator.onLine);
@@ -74,6 +75,8 @@ export default function FollowRouteMap({
 
   useEffect(() => {
     const instance = L.map(container.current!, {
+      maxZoom: 19,
+      minZoom: 0,
       zoomControl: true,
       zoomAnimation: false,
       fadeAnimation: false,
@@ -91,7 +94,12 @@ export default function FollowRouteMap({
     };
 
     const wheel = (event: WheelEvent) => {
-      if (event.deltaY) {
+      if (
+        event.deltaY &&
+        (event.deltaY < 0
+          ? instance.getZoom() < instance.getMaxZoom()
+          : instance.getZoom() > instance.getMinZoom())
+      ) {
         pause();
       }
     };
@@ -122,22 +130,27 @@ export default function FollowRouteMap({
       }
     };
 
-    instance.on("dragstart dblclick", pause);
+    instance.on("dragstart dblclick boxzoomend", pause);
     const surface = container.current!;
     surface.addEventListener("wheel", wheel);
     surface.addEventListener("keydown", key);
     surface.addEventListener("click", click, true);
     surface.addEventListener("touchmove", touch);
-    const observer = new ResizeObserver(() => {
+
+    const resize = () => {
       const center = instance.getCenter();
       instance.invalidateSize({ pan: false });
       instance.panTo(center, { animate: false });
-    });
-    observer.observe(surface);
+    };
+
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(resize) : null;
+    observer?.observe(surface);
+    window.addEventListener("resize", resize);
     fit();
 
     return () => {
-      observer.disconnect();
+      observer?.disconnect();
+      window.removeEventListener("resize", resize);
       surface.removeEventListener("wheel", wheel);
       surface.removeEventListener("keydown", key);
       surface.removeEventListener("click", click, true);
@@ -184,6 +197,8 @@ export default function FollowRouteMap({
     layer.clearLayers();
     const position = location.position;
     if (!position) {
+      previousPosition.current = null;
+
       return;
     }
     const coords: L.LatLngTuple = [
@@ -212,6 +227,10 @@ export default function FollowRouteMap({
         opacity: 1,
       })
       .addTo(layer);
+    if (previousPosition.current === position) {
+      return;
+    }
+    previousPosition.current = position;
     if (!initialFit.current) {
       initialFit.current = true;
       if (centring.current) {
@@ -229,7 +248,12 @@ export default function FollowRouteMap({
           {t("mapBackgroundUnavailable")}
         </p>
       )}
-      <div ref={container} className="places-map" aria-label={t("followInstructions")} />
+      <div
+        ref={container}
+        className="places-map"
+        role="region"
+        aria-label={t("followInstructions")}
+      />
       <div className="follow-route-controls">
         <button
           className="button outline"

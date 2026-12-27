@@ -78,7 +78,12 @@ export function startActivityReporting(request: typeof fetch = fetch) {
     }
     const controller = new AbortController();
     pending = controller;
-    const timeout = setTimeout(() => controller.abort(), 8000);
+    const timeout = setTimeout(() => {
+      controller.abort();
+      if (pending === controller) {
+        pending = undefined;
+      }
+    }, 8000);
     try {
       await request("/api/v1/activity", {
         method: "POST",
@@ -128,6 +133,9 @@ export function startActivityReporting(request: typeof fetch = fetch) {
       ignoreSavedId = false;
     }
     if (event.key === settingKey || event.key === null) {
+      if (settingWriteFailed && memoryEnabled === false && event.newValue !== "false") {
+        return;
+      }
       settingWriteFailed = false;
       if (event.key === settingKey && (event.newValue === "true" || event.newValue === "false")) {
         memoryEnabled = event.newValue === "true";
@@ -136,6 +144,19 @@ export function startActivityReporting(request: typeof fetch = fetch) {
     }
   };
 
+  const suspend = () => {
+    pending?.abort();
+    pending = undefined;
+  };
+
+  const restore = (event: PageTransitionEvent) => {
+    if (event.persisted) {
+      changed();
+    }
+  };
+
+  window.addEventListener("pagehide", suspend);
+  window.addEventListener("pageshow", restore);
   const timer = setInterval(() => void report(), 60_000);
   document.addEventListener("visibilitychange", changed);
   window.addEventListener("online", changed);
@@ -148,6 +169,8 @@ export function startActivityReporting(request: typeof fetch = fetch) {
     stopped = true;
     pending?.abort();
     clearInterval(timer);
+    window.removeEventListener("pagehide", suspend);
+    window.removeEventListener("pageshow", restore);
     document.removeEventListener("visibilitychange", changed);
     window.removeEventListener("online", changed);
     window.removeEventListener("offline", changed);

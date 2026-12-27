@@ -39,7 +39,8 @@ function Choose({ t, names, selected, onSave, close }: Props & { close: () => vo
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Message | null>(null);
-  const options = uniqueCollectionNames([...chosen, ...names]);
+  const [added, setAdded] = useState<string[]>([]);
+  const options = uniqueCollectionNames([...names, ...original, ...added, ...chosen]);
 
   const withInput = () => {
     if (!input.trim()) {
@@ -57,6 +58,7 @@ function Choose({ t, names, selected, onSave, close }: Props & { close: () => vo
       if (next.length > 16) {
         throw new Error();
       }
+      setAdded(uniqueCollectionNames([...added, ...next]));
       setChosen(next);
       setInput("");
       setError(null);
@@ -89,7 +91,11 @@ function Choose({ t, names, selected, onSave, close }: Props & { close: () => vo
     <Sheet
       title={t("collections")}
       closeLabel={t("close")}
-      onClose={close}
+      onClose={() => {
+        if (!busy) {
+          close();
+        }
+      }}
       footer={
         <button className="button primary" disabled={busy} onClick={() => void save()}>
           {t("saveCollections")}
@@ -97,7 +103,7 @@ function Choose({ t, names, selected, onSave, close }: Props & { close: () => vo
       }
     >
       <div className="stack">
-        <p>{t("collectionHint")}</p>
+        <p id="collection-hint">{t("collectionHint")}</p>
         <form
           className="new-collection"
           onSubmit={(e) => {
@@ -108,10 +114,16 @@ function Choose({ t, names, selected, onSave, close }: Props & { close: () => vo
           <input
             aria-label={t("newCollection")}
             placeholder={t("newCollection")}
-            maxLength={40}
+            aria-describedby={
+              error === "collectionLimit" ? "collection-hint collection-error" : "collection-hint"
+            }
+            aria-invalid={error === "collectionLimit" || undefined}
             value={input}
             disabled={busy}
-            onChange={(e) => setInput(e.target.value)}
+            onChange={(e) => {
+              setError(null);
+              setInput(e.target.value);
+            }}
           />
           <button
             className="icon-button"
@@ -122,17 +134,17 @@ function Choose({ t, names, selected, onSave, close }: Props & { close: () => vo
           </button>
         </form>
         {error && (
-          <p role="alert" className="error">
+          <p role="alert" id="collection-error" className="error">
             {t(error)}
           </p>
         )}
         <div className="collection-options">
           {options.map((name) => {
-            const checked = chosen.includes(name);
+            const checked = chosen.some((n) => collectionKey(n) === collectionKey(name));
 
             return (
               <button
-                key={name}
+                key={collectionKey(name)}
                 aria-pressed={checked}
                 disabled={busy}
                 onClick={() => {
@@ -142,7 +154,11 @@ function Choose({ t, names, selected, onSave, close }: Props & { close: () => vo
                     return;
                   }
                   setError(null);
-                  setChosen(checked ? chosen.filter((n) => n !== name) : [...chosen, name]);
+                  setChosen(
+                    checked
+                      ? chosen.filter((n) => collectionKey(n) !== collectionKey(name))
+                      : [...chosen, name],
+                  );
                 }}
               >
                 <bdi>{name}</bdi>

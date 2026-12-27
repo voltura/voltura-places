@@ -5,8 +5,9 @@ import { mapProviders } from "../foundation/map-providers";
 import { placeDetailsName } from "../foundation/place-labels";
 import { Map, Route, ChevronDown, Share2, Pencil, Copy, Info } from "lucide-react";
 import { Suspense, useId, useMemo, useState } from "react";
+import { coordinateText } from "../../shared/model";
 import type { LocalRecord, Place, Entity, VisitStatus, PlaceRecord } from "../../shared/model";
-import type { Message } from "../foundation/i18n";
+import { libraryErrorMessage, type Message } from "../foundation/i18n";
 import { formatAccuracy, formatDistance, type DistanceUnits } from "../foundation/distance";
 import { InstallPlaces } from "./InstallPlaces";
 import { PlacePhoto } from "./PlacePhoto";
@@ -68,7 +69,7 @@ export function PlaceDetails({
 }) {
   const previewPlaces = useMemo(() => [record], [record]);
   const [visitBusy, setVisitBusy] = useState(false);
-  const [visitError, setVisitError] = useState(false);
+  const [visitError, setVisitError] = useState<Message | null>(null);
   const [accuracyHelp, setAccuracyHelp] = useState(false);
   const accuracyHelpId = useId();
   const visitHintId = useId();
@@ -94,6 +95,7 @@ export function PlaceDetails({
       </div>
       {record.kind === "route" && (
         <p>
+          <span className="sr-only">{t("route")}</span>
           <Route size={18} aria-hidden="true" />{" "}
           {record.value.duration > 0 && record.value.duration < 60000
             ? "<1"
@@ -113,11 +115,11 @@ export function PlaceDetails({
             onChange={async (e) => {
               const value = e.target.value as VisitStatus;
               setVisitBusy(true);
-              setVisitError(false);
+              setVisitError(null);
               try {
                 await onPersonalChange({ status: value });
-              } catch {
-                setVisitError(true);
+              } catch (error) {
+                setVisitError(libraryErrorMessage(error));
               } finally {
                 setVisitBusy(false);
               }
@@ -133,7 +135,7 @@ export function PlaceDetails({
         </span>
         {visitError && (
           <p className="error" role="alert">
-            {t("storageFailure")}
+            {t(visitError)}
           </p>
         )}
       </div>
@@ -248,14 +250,18 @@ export function PlaceDetails({
         <div>
           <dt>{t("coordinates")}</dt>
           <dd className="details-coordinates">
-            <p className="coordinate-display">
+            <p className="coordinate-display" dir="ltr">
               {coordinates.map((value) => value.toFixed(decimals)).join(", ")}
             </p>
             <Tooltip text={t("copyCoordinates")}>
               <button
                 className="icon-button"
                 aria-label={t("copyCoordinates")}
-                onClick={() => void copy(`${record.value.latitude}, ${record.value.longitude}`)}
+                onClick={() =>
+                  void copy(
+                    `${coordinateText(record.value.latitude)}, ${coordinateText(record.value.longitude)}`,
+                  )
+                }
               >
                 <Copy size={20} />
               </button>

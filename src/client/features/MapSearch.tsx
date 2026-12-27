@@ -4,7 +4,7 @@ import { mapSearchQuery, mapSearchResults, type MapSearchResult } from "../../sh
 import { distanceMetres } from "../foundation/distance";
 import { api, ApiError } from "../foundation/http";
 import type { Message } from "../foundation/i18n";
-import { validPosition } from "../foundation/location-review";
+import { deviceLocation, validPosition } from "../foundation/location-review";
 import type { Preferences } from "../foundation/preferences";
 import { Sheet } from "../ui/Sheet";
 import { DropPin, SearchMap } from "./DropPin";
@@ -52,6 +52,7 @@ export function MapSearch({
   const search = useRef<AbortController | null>(null);
   const locate = useRef<AbortController | null>(null);
   const lastQuery = useRef(initialQuery);
+  const queryField = useRef<HTMLInputElement>(null);
   const results = state.status === "results" ? state.results : null;
   const activeResult = results?.find(({ id }) => selected === id);
   const pickerView = useMemo(
@@ -104,10 +105,12 @@ export function MapSearch({
     const controller = new AbortController();
     search.current = controller;
     select(null);
+    setAdjusting(false);
     lastQuery.current = value;
     const parsed = mapSearchQuery.safeParse(value);
     if (!parsed.success) {
       setState({ status: "mapSearchInvalid" });
+      queryField.current?.focus();
 
       return;
     }
@@ -133,6 +136,8 @@ export function MapSearch({
         let status: SearchState["status"] = "mapSearchFailed";
         if (!navigator.onLine) {
           status = "mapSearchOffline";
+        } else if (error instanceof ApiError && (error.status === 400 || error.status === 413)) {
+          status = "mapSearchInvalid";
         } else if (error instanceof ApiError && error.status === 429) {
           status = "mapSearchRateLimited";
         } else if (
@@ -166,9 +171,18 @@ export function MapSearch({
     const controller = new AbortController();
     locate.current = controller;
     setLocationStatus("mapSearchLocating");
+    const deadline = performance.now() + 15000;
+    const timer = window.setTimeout(() => complete("mapSearchLocationUnavailable"), 15000);
+    controller.signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
 
     const complete = (message: Message | null) => {
       if (!controller.signal.aborted && isCurrent()) {
+        controller.abort();
+        if (performance.now() >= deadline) {
+          setLocationStatus("mapSearchLocationUnavailable");
+
+          return false;
+        }
         setLocationStatus(message);
 
         return true;
@@ -178,7 +192,13 @@ export function MapSearch({
     };
 
     try {
-      navigator.geolocation.getCurrentPosition(
+      const geo = deviceLocation();
+      if (!geo) {
+        complete("gpsUnsupported");
+
+        return;
+      }
+      geo.getCurrentPosition(
         (next) => {
           if (validPosition(next)) {
             if (complete(null)) {
@@ -189,7 +209,7 @@ export function MapSearch({
           }
         },
         (error) =>
-          complete(error.code === 1 ? "mapSearchLocationDenied" : "mapSearchLocationUnavailable"),
+          complete(error?.code === 1 ? "mapSearchLocationDenied" : "mapSearchLocationUnavailable"),
         { maximumAge: 0, timeout: 15000, enableHighAccuracy: false },
       );
     } catch {
@@ -200,7 +220,8 @@ export function MapSearch({
   const retry =
     state.status === "mapSearchFailed" ||
     state.status === "mapSearchTimedOut" ||
-    state.status === "mapSearchOffline";
+    state.status === "mapSearchOffline" ||
+    state.status === "mapSearchRateLimited";
 
   return (
     <>
@@ -213,11 +234,24 @@ export function MapSearch({
           activeResult &&
           canAdd && (
             <div className="map-search-actions">
-              <button className="button outline" onClick={() => setAdjusting(true)}>
+              <button
+                className="button outline"
+                aria-description={activeResult.name}
+                aria-haspopup="dialog"
+                onClick={() => setAdjusting(true)}
+              >
                 <Crosshair size={20} aria-hidden="true" />
                 {t("mapSearchAdjust")}
               </button>
-              <button className="button primary" onClick={() => onAdd(activeResult)}>
+              <button
+                className="button primary"
+                aria-description={activeResult.name}
+                onClick={() => {
+                  if (isCurrent()) {
+                    onAdd(activeResult);
+                  }
+                }}
+              >
                 <Plus size={20} aria-hidden="true" />
                 {t("mapSearchAdd")}
               </button>
@@ -234,6 +268,18 @@ export function MapSearch({
             }}
           >
             <input
+              ref={queryField}
+              spellCheck={false}
+              autoComplete="off"
+              autoCapitalize="none"
+              aria-invalid={
+                (state.status === "mapSearchInvalid" && query === lastQuery.current) || undefined
+              }
+              aria-describedby={
+                state.status === "mapSearchInvalid" && query === lastQuery.current
+                  ? "map-query-error"
+                  : undefined
+              }
               aria-label={t("mapSearchQuery")}
               placeholder={t("mapSearchQuery")}
               value={query}
@@ -246,8 +292,10 @@ export function MapSearch({
           </form>
           {state.status !== "results" ? (
             <div className="stack">
-              <p role="status">{t(state.status)}</p>
-              {retry && (
+              <p id="map-query-error" role="status">
+                {t(state.status)}
+              </p>
+              {retry && query.trim() === lastQuery.current.trim() && (
                 <button
                   className="button outline"
                   disabled={!online}
@@ -267,6 +315,9 @@ export function MapSearch({
               </Suspense>
               <div className="map-search-list-heading">
                 <h3>{t("mapSearchResults")}</h3>
+                <span role="status" className="sr-only">
+                  {t("mapSearchResults")} · {ordered.length}
+                </span>
                 {!position && (
                   <button
                     className="button outline"
@@ -280,7 +331,7 @@ export function MapSearch({
               </div>
               {position && <p className="muted small">{t("mapSearchDistanceEstimate")}</p>}
               {!position && locationStatus && <p role="status">{t(locationStatus)}</p>}
-              <ul className="map-search-list">
+              <ul className="map-search-list" aria-label={t("mapSearchResults")}>
                 {ordered.map(({ result, distance }) => (
                   <li key={result.id}>
                     <button

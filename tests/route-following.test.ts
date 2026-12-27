@@ -74,6 +74,41 @@ test("visibility releases resources, resumes, and rejects callbacks from the old
   expect(callbacks).toHaveLength(2);
 });
 
+test("permission denial releases the screen, blocks late fixes and requires deliberate retry", async () => {
+  const session = followLocation(publish);
+  await Promise.resolve();
+  errors[0]({ code: 1 } as GeolocationPositionError);
+  expect(release).toHaveBeenCalledOnce();
+  callbacks[0](fix());
+  expect(states.at(-1)?.status).toBe("denied");
+  doc.hidden = true;
+  doc.dispatchEvent(new Event("visibilitychange"));
+  doc.hidden = false;
+  doc.dispatchEvent(new Event("visibilitychange"));
+  expect(callbacks).toHaveLength(1);
+  session.retry();
+  expect(callbacks).toHaveLength(2);
+  session.stop();
+});
+
+test("future timestamps do not keep the follow marker live after 15 seconds", () => {
+  const session = followLocation(publish);
+  callbacks[0](fix(5, Date.now() + 4000));
+  vi.advanceTimersByTime(15000);
+  expect(states.at(-1)?.status).toBe("stale");
+  session.stop();
+});
+
+test("synchronous wake release failure cannot strand an active follow watch", async () => {
+  release.mockImplementation(() => {
+    throw Error("released");
+  });
+  const session = followLocation(publish);
+  await Promise.resolve();
+  expect(() => session.stop()).not.toThrow();
+  expect(clearWatch).toHaveBeenCalledOnce();
+});
+
 test("denial is explicit and retry replaces the watch", () => {
   const session = followLocation(publish);
   errors[0]({ code: 1 } as GeolocationPositionError);

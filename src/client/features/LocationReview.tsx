@@ -38,9 +38,16 @@ export function LocationReview({
       return;
     }
     const expiresIn = state.position.timestamp + 15001 - Date.now();
-    const timer = setTimeout(() => setClock((clock) => clock + 1), Math.max(0, expiresIn));
 
-    return () => clearTimeout(timer);
+    const refresh = () => setClock((clock) => clock + 1);
+
+    const timer = setTimeout(refresh, Math.max(0, Math.ceil(expiresIn)));
+    document.addEventListener("visibilitychange", refresh);
+
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
   }, [state.position]);
   const fresh = freshPosition(state.position);
   const accuracy = state.position ? state.position.coords.accuracy : null;
@@ -64,7 +71,7 @@ export function LocationReview({
               <span>{t("gpsWaiting")}</span>
             </div>
           ) : null}
-          {!state.running && !state.error && <span>{t("gpsFinished")}</span>}
+          {!state.running && !state.error && <span>{t(fresh ? "gpsFinished" : "gpsExpired")}</span>}
         </div>
         {fresh && accuracy !== null && (
           <div className="gps-quality">
@@ -99,6 +106,8 @@ export function LocationReview({
               onClick={() => {
                 if (freshPosition(state.position)) {
                   onConfirm(state.position!);
+                } else {
+                  setClock((clock) => clock + 1);
                 }
               }}
             >

@@ -1,7 +1,13 @@
 import { mapProviders, type MapProvider } from "../foundation/map-providers";
 import { mapLinkTarget } from "../foundation/map-links";
 import { ArrowUpRight, Copy } from "lucide-react";
-import { mapURL, directionsURL, type MapAction, type Place } from "../../shared/model";
+import {
+  coordinateText,
+  mapURL,
+  directionsURL,
+  type MapAction,
+  type Place,
+} from "../../shared/model";
 import type { Message } from "../foundation/i18n";
 import { MapAppIcon } from "./MapAppIcon";
 import { Sheet } from "../ui/Sheet";
@@ -55,7 +61,9 @@ export function MapAppChooser({
       </div>
       <button
         className="button quiet map-copy"
-        onClick={() => void copy(`${place.latitude}, ${place.longitude}`)}
+        onClick={() =>
+          void copy(`${coordinateText(place.latitude)}, ${coordinateText(place.longitude)}`)
+        }
       >
         <Copy size={20} aria-hidden="true" />
         {t("copyCoordinates")}

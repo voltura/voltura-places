@@ -13,6 +13,7 @@ export const mapSearchResults = z
       longitude: z.number().min(-180).max(180),
     }),
   )
-  .max(mapSearchLimit);
+  .max(mapSearchLimit)
+  .refine((rows) => new Set(rows.map((r) => r.id)).size === rows.length);
 
 export type MapSearchResult = z.infer<typeof mapSearchResults>[number];

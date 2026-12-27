@@ -79,6 +79,9 @@ export function watchForUpdates(
   trackInstallation();
 
   const check = (force = false) => {
+    if (disposed) {
+      return Promise.resolve("checking" as const);
+    }
     if (announce()) {
       return Promise.resolve("ready" as const);
     }
@@ -126,6 +129,7 @@ export function watchForUpdates(
   };
 
   const timer = setInterval(foreground, 60000);
+  window.addEventListener("pageshow", foreground);
   window.addEventListener("focus", foreground);
   window.addEventListener("online", foreground);
   document.addEventListener("visibilitychange", foreground);
@@ -140,6 +144,7 @@ export function watchForUpdates(
       registration.removeEventListener("updatefound", trackInstallation);
       installing?.removeEventListener("statechange", stateChanged);
       clearInterval(timer);
+      window.removeEventListener("pageshow", foreground);
       window.removeEventListener("focus", foreground);
       window.removeEventListener("online", foreground);
       document.removeEventListener("visibilitychange", foreground);
