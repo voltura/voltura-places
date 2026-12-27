@@ -385,7 +385,15 @@ export function captureLocation(
         (e) => {
           if (active) {
             stop();
-            onError(e.code === 1 ? "gpsDenied" : e.code === 3 ? "gpsTimeout" : "gpsUnavailable");
+            onError(
+              Date.now() >= expires
+                ? "gpsTimeout"
+                : e.code === 1
+                  ? "gpsDenied"
+                  : e.code === 3
+                    ? "gpsTimeout"
+                    : "gpsUnavailable",
+            );
           }
         },
         { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 },

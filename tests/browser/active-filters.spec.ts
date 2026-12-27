@@ -95,7 +95,12 @@ for (const engine of [chromium, webkit]) {
         await expect(active).toContainText(t("visitNone"));
         await expect(page.locator(".places-map-pin")).toHaveCount(1);
         await context.setOffline(true);
-        await active.getByRole("button", { name: t("clearFilters"), exact: true }).click();
+        await query.fill("Picnic");
+        await page.getByRole("button", { name: t("visitFilter"), exact: true }).click();
+        const sheet = page.getByRole("dialog", { name: t("visitFilter"), exact: true });
+        await sheet.getByRole("button", { name: t("clearFilters"), exact: true }).click();
+        await sheet.getByRole("button", { name: t("showResults"), exact: true }).click();
+        await expect(query).toHaveValue("");
         expect(await contentFilter.status()).toBe("all");
         await expect(page.locator(".places-map-pin")).toHaveCount(1);
         await page.getByRole("button", { name: t("listView"), exact: true }).click();

@@ -262,6 +262,8 @@ test("date-line bounds choose a small shared arc while ordinary coordinates stay
   const start = longitudeArcStart([-179.99, 179.99]);
   expect(Math.abs(wrapLongitude(-179.99, start) - wrapLongitude(179.99, start))).toBeCloseTo(0.02);
   const ordinary = longitudeArcStart([-20, 0, 20]);
+  expect(wrapLongitude(10, -540)).toBe(-350);
+  expect(wrapLongitude(-10, 540)).toBe(710);
   expect([-20, 0, 20].map((v) => wrapLongitude(v, ordinary))).toEqual([-20, 0, 20]);
 });
 

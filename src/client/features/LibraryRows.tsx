@@ -96,7 +96,11 @@ function RowContent({
           {record.kind === "route" && (
             <span>
               {" "}
-              · {Math.floor(record.value.duration / 60000)} min ·{" "}
+              ·{" "}
+              {record.value.duration > 0 && record.value.duration < 60000
+                ? "<1"
+                : Math.floor(record.value.duration / 60000)}{" "}
+              min ·{" "}
               <span className="keep-unit">
                 {formatDistance(record.value.distance, prefs.units, prefs.language)}
               </span>
@@ -220,6 +224,7 @@ export function LibraryRows({
           <article key={p.id} className={"place-card" + (selected === p.id ? " selected" : "")}>
             <button
               className="card-main"
+              data-record={p.id}
               aria-current={selected === p.id ? "true" : undefined}
               onClick={() => select(p.id)}
             >
@@ -228,6 +233,7 @@ export function LibraryRows({
             <div className="card-actions">
               <button
                 className="card-maps"
+                aria-description={p.value.name}
                 aria-label={t(
                   shared.images ? "exampleShowMap" : p.kind === "route" ? "routeStart" : "openMaps",
                 )}
@@ -257,9 +263,14 @@ export function LibraryRows({
           className="button outline load-more"
           onClick={(e) => {
             const first = e.currentTarget.previousElementSibling;
+            const id = filtered[limit + (selectedIndex === limit ? 1 : 0)]?.id;
             next();
             requestAnimationFrame(() =>
-              first?.querySelectorAll<HTMLButtonElement>(".card-main")[limit]?.focus(),
+              first
+                ?.querySelector<HTMLButtonElement>(
+                  `.card-main[data-record="${CSS.escape(id ?? "")}"]`,
+                )
+                ?.focus(),
             );
           }}
         >

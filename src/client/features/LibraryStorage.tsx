@@ -19,11 +19,15 @@ export function LibraryStorage({
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let active = true;
+    let generation = 0;
+    setUsage(null);
+    setFailed(false);
 
     const refresh = () => {
+      const revision = ++generation;
       void Promise.all([geometryUsage(workspace), workspacePhotos(workspace)]).then(
         ([paths, photos]) => {
-          if (active) {
+          if (active && generation === revision) {
             setUsage({
               paths,
               count: photos.length,
@@ -33,18 +37,28 @@ export function LibraryStorage({
           }
         },
         () => {
-          if (active) {
+          if (active && generation === revision) {
             setFailed(true);
           }
         },
       );
     };
 
+    const changed = (event: Event) => {
+      if ((event as CustomEvent).detail?.workspace === workspace) {
+        refresh();
+      }
+    };
+
+    window.addEventListener("places-photos", changed);
+    window.addEventListener("places-route-files", changed);
     refresh();
     window.addEventListener("focus", refresh);
 
     return () => {
       active = false;
+      window.removeEventListener("places-photos", changed);
+      window.removeEventListener("places-route-files", changed);
       window.removeEventListener("focus", refresh);
     };
   }, [workspace]);

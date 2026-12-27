@@ -398,7 +398,7 @@ test("library selector keeps long group destinations explicit and private places
     await expect(count).toHaveText("0 / 1");
     await expect(selector).toHaveAttribute(
       "aria-description",
-      `${longName} · 0 of 1 places match · 1 member`,
+      `${longName} · 0 of 1 place matched · 1 member`,
     );
     await page.getByRole("button", { name: "Map", exact: true }).click();
     await expect(count).toHaveText("0 / 1");

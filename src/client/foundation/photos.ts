@@ -71,7 +71,20 @@ export async function preparePhoto(file: File, workspace: string, isCurrent = ()
           if (!isCurrent()) {
             throw new Error("accountChanged");
           }
-          await putPhotos([photo], isCurrent);
+          try {
+            await putPhotos([photo], isCurrent);
+          } catch (error) {
+            if (
+              error instanceof Error &&
+              (error.message === "photoQuota" || error.name === "QuotaExceededError")
+            ) {
+              throw new Error("photoQuota");
+            }
+            if (!isCurrent()) {
+              throw new Error("accountChanged");
+            }
+            throw new Error("storageFailure");
+          }
 
           return photo.id;
         }

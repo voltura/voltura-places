@@ -80,7 +80,10 @@ export function PlaceEditingDialogs({
           }}
           onSave={(value, base, visitedHere) => save(value, base, true, visitedHere)}
           onDelete={
-            canWrite && editor.entity && !editor.fresh
+            canWrite &&
+            editor.entity &&
+            !editor.fresh &&
+            places.some((p) => p.id === editor.entity?.id)
               ? () => {
                   const place = places.find((p) => p.id === editor.entity?.id);
                   if (place) {
@@ -144,7 +147,7 @@ export function PlaceEditingDialogs({
       )}
       {deletePlace && deletePlace.scope === scope && (
         <Sheet
-          title={t("deletePlace")}
+          title={t(deletePlace.place.kind === "route" ? "deleteRoute" : "deletePlace")}
           closeLabel={t("cancel")}
           onClose={() => {
             if (!deletingPlace) {
@@ -156,7 +159,7 @@ export function PlaceEditingDialogs({
             <p>
               <strong>{deletePlace.place.value.name}</strong>
             </p>
-            <p>{t("deletePlaceBody")}</p>
+            <p>{t(deletePlace.place.kind === "route" ? "deleteRouteBody" : "deletePlaceBody")}</p>
             <div className="action-pair">
               <button
                 className="button outline subdued"

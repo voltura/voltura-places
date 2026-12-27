@@ -44,7 +44,14 @@ export function categoryNameValue(
   original: Category | undefined,
   draft: ReturnType<typeof categoryNameDraft>,
 ) {
-  if (original && !draft.namesChanged) {
+  const originalNames = categoryNameDraft(original, draft.nameLanguage).names;
+  if (
+    original &&
+    (!draft.namesChanged ||
+      (["en", "sv"] as const).every(
+        (lang) => (draft.names[lang]?.trim() || "") === (originalNames[lang] ?? ""),
+      ))
+  ) {
     return {
       name: original.name,
       ...(original.names ? { names: original.names } : {}),

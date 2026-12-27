@@ -2,7 +2,12 @@ import { useState } from "react";
 import { FolderPlus, Folders, Plus, Check } from "lucide-react";
 import { Sheet } from "../ui/Sheet";
 import { libraryErrorMessage, type Message } from "../foundation/i18n";
-import { collectionName, collectionKey, uniqueCollectionNames } from "../../shared/model";
+import {
+  collectionsSchema,
+  collectionName,
+  collectionKey,
+  uniqueCollectionNames,
+} from "../../shared/model";
 
 type Props = {
   t: (key: Message) => string;
@@ -67,7 +72,7 @@ function Choose({ t, names, selected, onSave, close }: Props & { close: () => vo
     setBusy(true);
     setError(null);
     try {
-      await onSave(withInput(), original);
+      await onSave(collectionsSchema.parse(withInput()), original);
       close();
     } catch (e) {
       setError(

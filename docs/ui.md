@@ -2,6 +2,8 @@
 
 The selected library and the group picker use the same pin and route icons with separate counts. Filters show matches against totals on the selected library. The picker shows unfiltered totals and a dash for unknown counts. When private places are selected and a group has content, the chevron pulses four times in the current theme. Opening the picker from either control ends the hint. The app never changes the save destination to follow that hint.
 
+The code field accepts pasted six-digit codes with separators and receives focus after a successful send or rejected code. Changing the radius cancels a pending position request. Clear filters in the filter sheet also clears category and search when Show results is pressed. A locked or read-only recovered recording can be closed without deleting the draft.
+
 The welcome and sign-in screens explain group sharing in English and Swedish. Email and one-time code fields use themed hints and inline errors with focus and accessible descriptions. An unlinked ChatGPT login offers a choice between returning to an existing account to link it and explicitly creating a new one.
 
 When the save bar is hidden on a writable library map, Drop pin and Show save bar share a fixed row above the bottom safe area. The two pills have matching heights and align with the left and right edges of the header content. Taps and drags between them reach the map. In fullscreen and with the save bar open, Drop pin sits inside the lower-left corner of the map.

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Map, Route } from "lucide-react";
-import { type Place, type VisitStatus } from "../../shared/model";
+import { collectionKey, type Place, type VisitStatus } from "../../shared/model";
 import { exampleLibrary, type Examples } from "../foundation/examples";
 import { defaultFilters } from "../foundation/library-selectors";
 import { loadPreferences, sampleReturnUrl } from "../foundation/preferences";
@@ -32,7 +32,12 @@ export default function ExampleLibrary() {
   useEffect(() => {
     document.documentElement.lang = prefs.language;
     document.title = t("exampleLibrary") + " · Voltura Places";
-    applyAppearance(prefs.theme, prefs.skin, matchMedia("(prefers-color-scheme: dark)").matches);
+    const scheme = matchMedia("(prefers-color-scheme: dark)");
+
+    const refresh = () => applyAppearance(prefs.theme, prefs.skin, scheme.matches);
+
+    refresh();
+    scheme.addEventListener("change", refresh);
     let active = true;
     void exampleLibrary(prefs.language === "sv").then(
       (value) => {
@@ -49,6 +54,7 @@ export default function ExampleLibrary() {
 
     return () => {
       active = false;
+      scheme.removeEventListener("change", refresh);
     };
   }, [prefs.language, prefs.skin, prefs.theme, t]);
 
@@ -91,6 +97,15 @@ export default function ExampleLibrary() {
     prefs,
     currentPosition: example?.position ?? null,
   });
+  useEffect(() => {
+    if (extra.collection && !collections.includes(extra.collection)) {
+      setExtra({
+        ...extra,
+        collection:
+          collections.find((n) => collectionKey(n) === collectionKey(extra.collection)) ?? "",
+      });
+    }
+  }, [collections, extra, setExtra]);
   const categoryColor = useCallback(
     (id: string) => categoryAppearance(categoryFor(id)).color,
     [categoryFor],

@@ -10,11 +10,13 @@ type Availability = { path: boolean; photo: boolean };
 
 export function OfflineAssets({
   workspace,
+  canDownload,
   path,
   photo,
   t,
 }: {
   workspace: string;
+  canDownload: boolean;
   path?: string;
   photo?: string;
   t: (key: Message) => string;
@@ -22,6 +24,7 @@ export function OfflineAssets({
   const [stored, setStored] = useState<Availability | null>(null);
   const [online, setOnline] = useState(navigator.onLine);
   const [busy, setBusy] = useState(false);
+  const [readFailed, setReadFailed] = useState(false);
   const [failure, setFailure] = useState(false);
   const generation = useRef(0);
   const [attempt, setAttempt] = useState(0);
@@ -37,12 +40,14 @@ export function OfflineAssets({
       ]).then(
         ([hasPath, hasPhoto]) => {
           if (active && generation.current === version) {
+            setReadFailed(false);
             setStored({ path: !!hasPath, photo: !!hasPhoto });
           }
         },
         () => {
           if (active && generation.current === version) {
-            setFailure(true);
+            setStored(null);
+            setReadFailed(true);
           }
         },
       );
@@ -119,18 +124,33 @@ export function OfflineAssets({
           return (
             <span key={key} className={stored?.[key] ? "stored" : ""}>
               <Icon size={17} />
-              {t(label)} · {stored ? t(stored[key] ? "assetStored" : "assetMissing") : t("working")}
+              {t(label)} ·{" "}
+              {stored
+                ? t(stored[key] ? "assetStored" : "assetMissing")
+                : readFailed
+                  ? "—"
+                  : t("working")}
             </span>
           );
         })}
       </div>
       <p className="small muted">{t("needInternet")}</p>
-      {!ready && failure && (
+      {readFailed && (
+        <>
+          <p role="alert" className="error">
+            {t("spaceFailure")}
+          </p>
+          <button className="button outline" onClick={() => setAttempt((n) => n + 1)}>
+            {t("retry")}
+          </button>
+        </>
+      )}
+      {!ready && !readFailed && failure && (
         <p role="alert" className="error">
           {t("assetRetryError")}
         </p>
       )}
-      {!ready && (stored || failure) && workspace !== "guest" && (
+      {!ready && !readFailed && canDownload && (stored || failure) && workspace !== "guest" && (
         <button
           className="button outline"
           disabled={!online || busy}

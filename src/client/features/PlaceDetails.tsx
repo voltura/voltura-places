@@ -94,8 +94,11 @@ export function PlaceDetails({
       </div>
       {record.kind === "route" && (
         <p>
-          <Route size={18} aria-hidden="true" /> {Math.floor(record.value.duration / 60000)} min ·{" "}
-          {formatDistance(record.value.distance, units, language)}
+          <Route size={18} aria-hidden="true" />{" "}
+          {record.value.duration > 0 && record.value.duration < 60000
+            ? "<1"
+            : Math.floor(record.value.duration / 60000)}{" "}
+          min · {formatDistance(record.value.distance, units, language)}
         </p>
       )}
       {record.value.description && <p className="place-description">{record.value.description}</p>}
@@ -207,6 +210,7 @@ export function PlaceDetails({
       </div>
       {(record.kind === "route" || record.value.photoId) && (
         <OfflineAssets
+          canDownload={canWrite}
           key={JSON.stringify([
             workspace,
             record.value.photoId,

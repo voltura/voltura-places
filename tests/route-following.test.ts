@@ -43,6 +43,7 @@ const publish = (state: FollowLocation) => states.push(state);
 test("accepts coarse fresh fixes, expires at 15 seconds and ignores late callbacks", () => {
   const session = followLocation(publish);
   callbacks[0](fix());
+  callbacks[0](fix(5, Date.now() - 4000));
   expect(states.at(-1)?.position?.coords.accuracy).toBe(500);
   vi.advanceTimersByTime(15000);
   expect(states.at(-1)).toEqual({ position: null, status: "stale" });

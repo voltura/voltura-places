@@ -92,9 +92,21 @@ export default function MapSearchMap({
         marker.bindTooltip(tooltip);
         marker.on("click", () => onSelect?.(result.id));
       }
+      marker.getElement()?.addEventListener("keydown", (event) => {
+        if (event.key !== "Enter" && event.key !== " ") {
+          return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        if (!event.repeat) {
+          marker.fire("click");
+        }
+      });
       markers.current.set(result.id, marker);
     }
-    const observer = new ResizeObserver(() => instance.invalidateSize({ pan: false }));
+    const observer = new ResizeObserver(() =>
+      instance.invalidateSize({ pan: true, animate: false }),
+    );
     observer.observe(surface.current!);
     const installed = markers.current;
 
@@ -149,7 +161,9 @@ export default function MapSearchMap({
         <div
           ref={surface}
           className="places-map"
-          aria-label={t(onPick && !results.length ? "dropPinHint" : "mapInstructions")}
+          aria-label={t(
+            onPick ? (results.length ? "mapSearchAdjustHint" : "dropPinHint") : "mapInstructions",
+          )}
         />
         {onPick && <Crosshair className="map-search-crosshair" size={38} aria-hidden="true" />}
       </div>

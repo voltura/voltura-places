@@ -97,7 +97,9 @@ test("an invalid email code can be corrected and a connection retry does not con
   await otp.fill("000000");
   await signIn.click();
   await expect(sheet.getByRole("alert")).toContainText("code is invalid or expired");
+  await expect(otp).toBeFocused();
   await otp.fill("123456");
+  await expect(sheet.getByRole("alert")).toHaveCount(0);
   await signIn.click();
   await expect(otp).toHaveCount(0);
   await sheet.getByRole("button", { name: "Email a sign-in code", exact: true }).click();

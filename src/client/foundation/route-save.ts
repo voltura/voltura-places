@@ -1,4 +1,4 @@
-import { changeWorkspace, readWorkspace } from "./library";
+import { changeWorkspace, readWorkspace, flushDrafts } from "./library";
 import { write } from "./library-records";
 import {
   withRecordingIdle,
@@ -7,13 +7,15 @@ import {
   readRouteDraft,
   type RouteDraft,
 } from "./route-recording";
-import { putGeometry } from "./route-store";
+import { canonicalGeometry } from "../../shared/routes";
+import { storeValidatedGeometry } from "./route-store";
 import { routeSchema, type Entity } from "../../shared/model";
 import { visitEntity } from "../../shared/visits";
 
 export async function prepareRecordedRoute(
   draft: RouteDraft,
   isCurrent = () => true,
+  name = "Route",
 ): Promise<Extract<Entity, { kind: "route" }>> {
   const geometry = await withRecordingIdle(async () => {
     const latest = await readRouteDraft(draft.workspace);
@@ -25,7 +27,11 @@ export async function prepareRecordedRoute(
       throw new Error("placeChanged");
     }
 
-    return putGeometry(draft.workspace, await draftGeometry(draft), isCurrent);
+    if (!isCurrent()) {
+      throw new Error("accountChanged");
+    }
+
+    return canonicalGeometry(await draftGeometry(draft));
   });
   const startedAt = new Date(draft.startedAt).toISOString();
   const workspace = await readWorkspace(draft.workspace);
@@ -39,7 +45,7 @@ export async function prepareRecordedRoute(
     id: draft.id,
     kind: "route",
     value: routeSchema.parse({
-      name: "Route",
+      name,
       categoryId,
       capturedAt: startedAt,
       updatedAt: new Date().toISOString(),
@@ -71,6 +77,12 @@ export async function saveRecordedRoute(
     ) {
       throw new Error("placeChanged");
     }
+    const path = await canonicalGeometry(await draftGeometry(draft));
+    if (path.id !== entity.value.geometryId) {
+      throw new Error("placeChanged");
+    }
+    await storeValidatedGeometry(workspace, [path], isCurrent);
+    await flushDrafts().catch(() => {});
     await changeWorkspace(
       workspace,
       (w) => {

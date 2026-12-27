@@ -196,6 +196,9 @@ for (const language of ["en", "sv"]) {
       exact: true,
     });
     await expect(editor).toBeVisible();
+    await expect(
+      editor.getByRole("textbox", { name: sv ? "Namn" : "Name", exact: true }),
+    ).toHaveValue(sv ? "Rutt" : "Route");
     await editor.getByRole("button", { name: sv ? "Stäng" : "Close", exact: true }).click();
     await expect(recording).toContainText(
       sv ? "Inspelningen finns kvar på enheten." : "Recording kept on this device.",

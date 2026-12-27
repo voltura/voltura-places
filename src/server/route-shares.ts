@@ -1,7 +1,7 @@
 import { Buffer } from "node:buffer";
 import { digest } from "../shared/digest";
 import { idSchema, routeSchema } from "../shared/model";
-import { privateJSON as json, hasCanonicalOrigin } from "./http";
+import { privateJSON as json, hasCanonicalOrigin, readJSON, RequestError } from "./http";
 import { authorizedWorkspace, WorkspaceError, membershipSQL, membershipArgs } from "./workspace";
 import type { Environment } from "./types";
 
@@ -66,6 +66,15 @@ export async function handleRouteShare(request: Request, env: Environment) {
   if (request.method !== "POST") {
     return json({ error: "methodNotAllowed" }, 405);
   }
+  let expected: unknown;
+  try {
+    expected = (await readJSON(request, 1024)).revision;
+  } catch (error) {
+    if (error instanceof RequestError) {
+      return json({ error: "invalidShare" }, error.status);
+    }
+    throw error;
+  }
   const attempt = crypto.randomUUID();
   await env.DB.batch([
     env.DB.prepare(
@@ -93,6 +102,9 @@ export async function handleRouteShare(request: Request, env: Environment) {
     .first<{ value: string; revision: number }>();
   if (!source) {
     return json({ error: "invalidShare" }, 404);
+  }
+  if (expected !== undefined && expected !== source.revision) {
+    return json({ error: "placeChanged" }, 409);
   }
   const route = routeSchema.parse(JSON.parse(source.value));
   const geometry = await env.DB.prepare(

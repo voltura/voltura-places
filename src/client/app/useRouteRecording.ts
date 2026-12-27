@@ -12,7 +12,7 @@ import {
   saveRecordedRoute,
   cleanupRecordedRoutes,
 } from "../foundation/route-save";
-import { readWorkspace } from "../foundation/library";
+import { readWorkspace, clearDraft } from "../foundation/library";
 import type { Entity } from "../../shared/model";
 import type { Operation } from "./operations";
 import type { WorkspaceController } from "./useWorkspace";
@@ -20,6 +20,7 @@ import type { WorkspaceController } from "./useWorkspace";
 export function useRouteRecording(
   workspace: WorkspaceController,
   interval: 5 | 10 | 30,
+  name: string,
   saved: () => void,
 ) {
   const { scope, beginWrite, canWrite } = workspace;
@@ -122,7 +123,7 @@ export function useRouteRecording(
         if (current) {
           setDraft(current);
           if (current.count >= 2) {
-            const route = await prepareRecordedRoute(current, op.isCurrent);
+            const route = await prepareRecordedRoute(current, op.isCurrent, name);
             if (op.isCurrent()) {
               setEntity(route);
             }
@@ -151,7 +152,7 @@ export function useRouteRecording(
     setBusy(true);
     setError("");
     try {
-      const route = await prepareRecordedRoute(draft, op.isCurrent);
+      const route = await prepareRecordedRoute(draft, op.isCurrent, name);
       if (op.isCurrent()) {
         setEntity(route);
       }
@@ -188,6 +189,7 @@ export function useRouteRecording(
     setError("");
     try {
       await discardRouteDraft(scope, draft.id);
+      await clearDraft(scope, draft.id);
       if (op.isCurrent()) {
         setDraft(null);
         setEntity(null);
@@ -207,6 +209,12 @@ export function useRouteRecording(
   return {
     locationState,
     accuracy,
+    close: () => {
+      if (!active && !busy) {
+        setDraft(null);
+        setError("");
+      }
+    },
     retry: () => capture.current?.retry(),
     draft,
     active,

@@ -212,6 +212,7 @@ function FullscreenPhoto({
 }
 
 export function PhotoPicker({
+  manualAvailable,
   workspace,
   id,
   t,
@@ -224,6 +225,7 @@ export function PhotoPicker({
   t: (key: Message) => string;
   onChange: (id: string | null) => void;
   onBusy: (busy: boolean) => void;
+  manualAvailable: boolean;
   onPosition?: (position: PhotoPosition) => void;
 }) {
   const camera = useRef<HTMLInputElement>(null);
@@ -268,7 +270,13 @@ export function PhotoPicker({
     } catch (e) {
       if (isCurrent()) {
         setError(
-          t(e instanceof Error && e.message === "photoQuota" ? "photoQuota" : "invalidPhoto"),
+          t(
+            e instanceof Error && e.message === "storageFailure"
+              ? "storageFailure"
+              : e instanceof Error && e.message === "photoQuota"
+                ? "photoQuota"
+                : "invalidPhoto",
+          ),
         );
       }
     } finally {
@@ -330,6 +338,7 @@ export function PhotoPicker({
           className="button danger"
           disabled={busy}
           onClick={() => {
+            setError("");
             onChange(null);
             setPosition(null);
             setMissingPosition(false);
@@ -353,7 +362,9 @@ export function PhotoPicker({
           {t("usePhotoLocation")}
         </button>
       )}
-      {onPosition && missingPosition && <p className="muted small">{t("photoNoLocation")}</p>}
+      {onPosition && missingPosition && (
+        <p className="muted small">{t(manualAvailable ? "photoNoLocation" : "photoNoGps")}</p>
+      )}
       {busy && (
         <p className="muted small" role="status">
           {t("processingPhoto")}

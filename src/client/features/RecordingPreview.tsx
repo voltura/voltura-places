@@ -163,7 +163,7 @@ export function RecordingPreview({
         )}
         {(lowPoints || lowBytes) && (
           <span className="error" role="alert">
-            {t("spaceLow")}{" "}
+            {active && t("spaceLow")}{" "}
             {[
               lowPoints &&
                 t("recordingCapacity").replace(

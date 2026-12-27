@@ -118,8 +118,11 @@ export async function startRouteRecording(
   isCompleted: (draft: RouteDraft) => Promise<boolean> = async () => false,
 ) {
   // Fail closed without cross-tab mutual exclusion. No tab may steal an active watch.
-  if (!navigator.locks?.request || !navigator.geolocation) {
-    throw new Error("locationUnavailable");
+  if (!navigator.geolocation) {
+    throw new Error("gpsUnsupported");
+  }
+  if (!navigator.locks?.request) {
+    throw new Error("recordingUnsupported");
   }
   let release!: () => void;
   let acquired!: (value: boolean) => void;
@@ -157,6 +160,9 @@ export async function startRouteRecording(
     if (!isCurrent()) {
       throw new Error("accountChanged");
     }
+    if (draft && (draft.count >= ROUTE_POINTS || (draft.bytes ?? 0) >= allowance)) {
+      throw new Error("routeLimit");
+    }
     draft ??= {
       workspace,
       id: crypto.randomUUID(),
@@ -182,11 +188,12 @@ export async function startRouteRecording(
     let stopped = false;
     let generation = 0;
     let segment = current.segment;
+    let lastQueued = current.lastTimestamp;
     let lastSample = -Infinity;
     const initialElapsed = current.elapsed;
     const clock = performance.now();
     let pending = Promise.resolve();
-    let location: RecordingState["location"] = "waiting";
+    let location: RecordingState["location"] = document.hidden ? "paused" : "waiting";
     let accuracy: number | undefined;
     let permission: PermissionStatus | undefined;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -209,7 +216,11 @@ export async function startRouteRecording(
       generation++;
       clearTimeout(retryTimer);
       if (watch !== undefined) {
-        navigator.geolocation.clearWatch(watch);
+        try {
+          navigator.geolocation.clearWatch(watch);
+        } catch {
+          /* The generation guard still ignores late fixes. */
+        }
         watch = undefined;
       }
       void wake?.release().catch(() => {});
@@ -217,23 +228,26 @@ export async function startRouteRecording(
       segment++;
     };
 
-    const persist = async (point?: RoutePoint) => {
+    const persist = async (
+      point?: RoutePoint,
+      pointSegment = segment,
+      at = elapsed(),
+      checkpointAt = Date.now(),
+    ) => {
       const tx = db.transaction(["drafts", "points"], "readwrite");
       try {
         const existing = await tx.objectStore("drafts").get(workspace);
         if (!isCurrent() || existing?.id !== current.id) {
           throw new Error("accountChanged");
         }
-        const next = { ...current, elapsed: elapsed(), checkpointAt: Date.now(), segment };
+        const next = { ...current, elapsed: at, checkpointAt, segment: pointSegment };
         if (point) {
           next.bytes =
             (next.bytes ?? 32) + new TextEncoder().encode(JSON.stringify(point)).length + 4;
           if (next.count >= ROUTE_POINTS || next.bytes > allowance) {
             throw new Error("routeLimit");
           }
-          if (next.lastTimestamp !== null && point[2] - next.lastTimestamp > next.interval * 2000) {
-            next.segment = ++segment;
-          }
+
           await tx
             .objectStore("points")
             .add({ id: next.id, sequence: next.count, segment: next.segment, point });
@@ -254,6 +268,8 @@ export async function startRouteRecording(
 
     const stop = async (resumeOnReload = false) => {
       if (!stopped) {
+        const at = elapsed();
+        const checkpoint = Date.now();
         stopped = true;
         clearWatch();
         clearInterval(timer);
@@ -264,7 +280,7 @@ export async function startRouteRecording(
         current = { ...current, recording: resumeOnReload };
         try {
           if (isCurrent()) {
-            await persist();
+            await persist(undefined, segment, at, checkpoint);
           }
         } finally {
           release();
@@ -279,15 +295,30 @@ export async function startRouteRecording(
     };
 
     const queue = (point?: RoutePoint) => {
+      if (point) {
+        if (
+          lastQueued !== null &&
+          (point[2] < lastQueued || point[2] - lastQueued > current.interval * 2000)
+        ) {
+          segment++;
+        }
+        lastQueued = point[2];
+      }
+      const pointSegment = segment;
+      const at = elapsed();
+      const checkpoint = Date.now();
       pending = pending
         .then(async () => {
           if (!isCurrent()) {
             return;
           }
-          await persist(point);
+          await persist(point, pointSegment, at, checkpoint);
           publish();
           if (current.count === ROUTE_POINTS) {
-            void stop().then(() => publish("routeLimit"));
+            void stop().then(
+              () => publish("routeLimit"),
+              () => publish("storageFailure"),
+            );
           }
         })
         .catch((error) => {
@@ -346,7 +377,12 @@ export async function startRouteRecording(
             if (error.code === 1 && !denialRetried) {
               denialRetried = true;
               retryTimer = setTimeout(() => {
-                if (!stopped && isCurrent() && !document.hidden && permission?.state !== "denied") {
+                if (
+                  !stopped &&
+                  isCurrent() &&
+                  !document.hidden &&
+                  permission?.state === "granted"
+                ) {
                   clearWatch();
                   startWatch();
                 }
@@ -359,16 +395,20 @@ export async function startRouteRecording(
         location = "unavailable";
         publish();
       }
-      void navigator.wakeLock
-        ?.request("screen")
-        .then((sentinel) => {
-          if (stopped || document.hidden || generation !== expected || !isCurrent()) {
-            void sentinel.release().catch(() => {});
-          } else {
-            wake = sentinel;
-          }
-        })
-        .catch(() => {});
+      try {
+        void navigator.wakeLock
+          ?.request("screen")
+          .then((sentinel) => {
+            if (stopped || document.hidden || generation !== expected || !isCurrent()) {
+              void sentinel.release().catch(() => {});
+            } else {
+              wake = sentinel;
+            }
+          })
+          .catch(() => {});
+      } catch {
+        /* Optional on this browser. */
+      }
     };
 
     const retry = () => {
@@ -382,13 +422,16 @@ export async function startRouteRecording(
 
     const visibility = () => {
       if (document.hidden) {
-        location = "paused";
+        if (location !== "denied") {
+          location = "paused";
+        }
         clearWatch();
         queue();
-      } else {
+      } else if (location !== "denied" || permission?.state === "granted") {
         location = "waiting";
         startWatch();
       }
+      publish();
     };
 
     const permissionChanged = () => {
@@ -407,15 +450,19 @@ export async function startRouteRecording(
       }
     };
 
-    void navigator.permissions
-      ?.query({ name: "geolocation" })
-      .then((status) => {
-        if (!stopped) {
-          permission = status;
-          status.addEventListener("change", permissionChanged);
-        }
-      })
-      .catch(() => {});
+    try {
+      void navigator.permissions
+        ?.query({ name: "geolocation" })
+        .then((status) => {
+          if (!stopped) {
+            permission = status;
+            status.addEventListener("change", permissionChanged);
+          }
+        })
+        .catch(() => {});
+    } catch {
+      /* Permission events are optional. */
+    }
 
     const pagehide = () => {
       void stop(true).catch(() => {});

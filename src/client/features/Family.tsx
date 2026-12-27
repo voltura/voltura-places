@@ -248,7 +248,7 @@ export function FamilyPanel({
     setConfirmation(null);
     setError(null);
     setRenamed(false);
-  }, [family?.id, account?.id]);
+  }, [family?.id, family?.ownerId, account?.id]);
   useEffect(() => {
     if (!focusParticipants) {
       return;
@@ -338,15 +338,21 @@ export function FamilyPanel({
     setBusy(true);
     setError(null);
     try {
-      await api("/api/family", scoped(body), account.id);
+      const response = await api("/api/family", scoped(body), account.id);
+      if ((body as { action: string }).action === "code-request") {
+        const result = familyStateSchema.pick({ pendingRequest: true }).parse(response);
+        waiting.current = !!result.pendingRequest;
+        setPending(result.pendingRequest ?? null);
+        setJoinCode("");
+        setRequestSent(true);
+
+        return;
+      }
       const result = familyStateSchema.parse(await api("/api/family", undefined, account.id));
       onChanged(result.families);
       waiting.current = !!result.pendingRequest;
       setPending(result.pendingRequest ?? null);
-      setJoinCode("");
-      if ((body as { action: string }).action === "code-request") {
-        setRequestSent(true);
-      }
+
       if ((body as { action: string }).action === "code-approve") {
         setInviteCode(null);
       }
@@ -442,6 +448,7 @@ export function FamilyPanel({
           <span className="family-code-entry">
             <input
               ref={invitationCode}
+              disabled={busy}
               name="invitationCode"
               value={joinCode}
               onChange={(e) => setJoinCode(e.target.value.replace(/\D/g, "").slice(0, 4))}
@@ -482,6 +489,7 @@ export function FamilyPanel({
           {t("familyName")}
           <input
             ref={createName}
+            disabled={busy}
             value={name}
             onChange={(e) => setName(e.target.value)}
             required

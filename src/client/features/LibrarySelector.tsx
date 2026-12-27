@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { dismissPopup } from "../ui/dismissPopup";
 import { useOverlayScrollLock } from "../ui/useOverlayScrollLock";
 import type { Message } from "../foundation/i18n";
@@ -25,7 +25,15 @@ function countDescription(count: LibraryCount | undefined, t: Translate, matchin
     return (["places", "routes"] as const)
       .filter((kind) => count[kind] > 0)
       .map((kind) =>
-        t(kind === "places" ? "matchingPlacesCount" : "matchingRoutesCount")
+        t(
+          count[kind] === 1
+            ? kind === "places"
+              ? "matchingPlaceOne"
+              : "matchingRouteOne"
+            : kind === "places"
+              ? "matchingPlacesCount"
+              : "matchingRoutesCount",
+        )
           .replace("{matching}", String(matching[kind]))
           .replace("{total}", String(count[kind])),
       )
@@ -130,7 +138,7 @@ export function LibrarySelector({
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const options = useRef<HTMLDivElement>(null);
-  const menuId = useId();
+  const menuId = "library-options";
   const text = useRef<HTMLSpanElement>(null);
   const probe = useRef<HTMLSpanElement>(null);
   const [inlineMembers, setInlineMembers] = useState(false);
@@ -275,7 +283,7 @@ export function LibrarySelector({
         aria-description={[selected, countLabel, memberLabel, hint && t("sharedItemsHint")]
           .filter(Boolean)
           .join(" · ")}
-        aria-controls={open ? menuId : undefined}
+        aria-controls={open && placement === "selector" ? menuId : undefined}
         aria-expanded={open && placement === "selector"}
         onClick={() => onOpenChange(!open)}
         onKeyDown={(event) => {

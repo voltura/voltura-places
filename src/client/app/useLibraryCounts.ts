@@ -125,7 +125,7 @@ export function useLibraryCounts(
       const totals: Totals = remote ?? new Map();
       // A downloaded library may have pending writes. Read it without
       // seeding any missing workspace or requesting group contents.
-      for (const id of keys) {
+      for (const id of new Set([account, ...keys])) {
         const stored = await storedLibraryCounts(id).catch(() => undefined);
         if (signal.aborted) {
           return;
@@ -145,7 +145,7 @@ export function useLibraryCounts(
       setSnapshot((previous) => {
         const merged = new Map(totals);
         if (previous?.account === account) {
-          for (const id of keys) {
+          for (const id of new Set([account, ...keys])) {
             const known = previous.totals.get(id);
             if (known && (keep.has(id) || (!remote && !merged.has(id)))) {
               merged.set(id, known);

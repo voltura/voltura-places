@@ -1,6 +1,7 @@
 import { collectionKey } from "../../shared/model";
 import { useRouteFollowing } from "./useRouteFollowing";
 import { FollowRoute } from "../features/FollowRoute";
+import { ROUTE_POINTS } from "../../shared/routes";
 import { useRouteRecording } from "./useRouteRecording";
 import { RecordingPreview } from "../features/RecordingPreview";
 import { RecordingView } from "../features/RecordingView";
@@ -242,10 +243,15 @@ export function App() {
     return scope === "guest" ? (online ? "localOnly" : "offline") : status;
   }, [online, scope, workspace, personalWorkspace, status]);
   const syncWarning = syncStatusWarning(syncStatus);
-  const recording = useRouteRecording(workspaceController, prefs.recordingInterval, () => {
-    void refresh();
-    sync();
-  });
+  const recording = useRouteRecording(
+    workspaceController,
+    prefs.recordingInterval,
+    t("route"),
+    () => {
+      void refresh();
+      sync();
+    },
+  );
   const renderedOperation = operations.capture();
   const [saveOptionsOpen, setSaveOptionsOpen] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState<false | "selector" | "dock">(false);
@@ -454,7 +460,7 @@ export function App() {
       setPrefs((previous) => ({ ...previous, [preference]: enabled })),
   };
   const [barSettingsOpen, setBarSettingsOpen] = useState(false);
-  const showBarShortcut = !mobile && !locating && !recording.draft;
+  const showBarShortcut = desktop && !locating && !recording.draft;
   useEffect(() => setBarSettingsOpen(false), [scope, showBarShortcut]);
   const controls = useAutoHideSaveBar(
     saveBar.enabled,
@@ -619,9 +625,10 @@ export function App() {
         controls.reveal();
         if (event.detail === 0) {
           requestAnimationFrame(() =>
-            saveDock.current
-              ?.querySelector<HTMLButtonElement>(".save-here")
-              ?.focus({ preventScroll: true }),
+            (
+              saveDock.current?.querySelector<HTMLButtonElement>(".save-here:enabled") ??
+              saveDock.current?.querySelector<HTMLButtonElement>(".save-destination:enabled")
+            )?.focus({ preventScroll: true }),
           );
         }
       }}
@@ -879,6 +886,13 @@ export function App() {
                 className="save-destination"
                 id="save-destination"
                 aria-expanded={libraryOpen === "dock"}
+                aria-controls={libraryOpen === "dock" ? "library-options" : undefined}
+                onKeyDown={(event) => {
+                  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                    event.preventDefault();
+                    setLibraryOpen("dock");
+                  }
+                }}
                 onClick={() => setLibraryOpen(libraryOpen === "dock" ? false : "dock")}
               >
                 {selectedFamily ? (
@@ -957,7 +971,9 @@ export function App() {
                       <>
                         <button
                           className="button primary"
-                          disabled={recording.busy || !canWrite}
+                          disabled={
+                            recording.busy || !canWrite || recording.draft.count >= ROUTE_POINTS
+                          }
                           onClick={() => void recording.start()}
                         >
                           <Play size={20} aria-hidden="true" />
@@ -971,6 +987,17 @@ export function App() {
                           <Save size={20} aria-hidden="true" />
                           {t("routeSave")}
                         </button>
+                        {(!canWrite ||
+                          recording.error === "syncBusy" ||
+                          recording.error === "recordingUnsupported") && (
+                          <button
+                            className="button outline"
+                            disabled={recording.busy}
+                            onClick={recording.close}
+                          >
+                            {t("close")}
+                          </button>
+                        )}
                         <DiscardRecording
                           key={recording.draft.id}
                           busy={recording.busy}
@@ -1131,6 +1158,8 @@ export function App() {
         <Editor
           destination={destination}
           entity={recording.entity}
+          updateReady={update}
+          onUpdate={() => void updates.apply()}
           categories={categories}
           categoryLabel={categoryLabel}
           t={t}
@@ -1176,8 +1205,11 @@ export function App() {
           onClose={() => {
             setDropPin(null);
             requestAnimationFrame(() => {
-              if (dropPin.operation.isCurrent() && dropPin.trigger.isConnected) {
-                dropPin.trigger.focus({ preventScroll: true });
+              if (dropPin.operation.isCurrent()) {
+                (dropPin.trigger.isConnected
+                  ? dropPin.trigger
+                  : document.querySelector<HTMLButtonElement>(".map-drop-pin")
+                )?.focus({ preventScroll: true });
               }
             });
           }}
@@ -1215,6 +1247,7 @@ export function App() {
       )}
       <SharingDialogs
         followRoute={following.start}
+        language={prefs.language}
         {...{ sharing, editing, workspaceController, session, reconciling, t, openMaps }}
       />
       {settings && (
@@ -1314,7 +1347,7 @@ export function App() {
             {renderDetails(current)}
           </Sheet>
         )}
-      {update && !editor && (
+      {update && !editor && !categoryEdit && !recording.entity && (
         <Sheet title={t("updateReady")} closeLabel={t("updateLater")} onClose={updates.dismiss}>
           <div className="stack">
             <p>{t(updateDraftScope === scope ? "updateDraftHint" : "updateHint")}</p>

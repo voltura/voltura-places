@@ -66,7 +66,7 @@ export function SaveOptions({
           const next =
             event.key === "Home"
               ? 0
-              : event.key === "End"
+              : event.key === "End" || (index < 0 && event.key === "ArrowUp")
                 ? buttons.length - 1
                 : (index + (event.key === "ArrowUp" ? -1 : 1) + buttons.length) % buttons.length;
           buttons[next]?.focus();

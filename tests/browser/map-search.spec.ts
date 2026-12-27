@@ -67,6 +67,10 @@ test("empty library search preserves the Map view, selects pins and saves only o
   await expect(pin).toHaveAttribute("aria-pressed", "true");
   await dialog.locator('.map-search-pin[aria-label*="Arboga"]').click();
   await expect(row).toHaveAttribute("aria-pressed", "true");
+  await pin.press("Enter");
+  await expect(pin).toHaveAttribute("aria-pressed", "true");
+  await dialog.locator('.map-search-pin[aria-label*="Arboga"]').press("Space");
+  await expect(row).toHaveAttribute("aria-pressed", "true");
   await page.screenshot({ path: testInfo.outputPath("map-search-phone.png") });
   const add = dialog.getByRole("button", { name: "Add place", exact: true });
   await add.click();

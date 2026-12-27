@@ -37,6 +37,7 @@ export function followLocation(publish: (state: FollowLocation) => void) {
       return;
     }
     const version = generation;
+    let newest = -Infinity;
 
     const current = () => !disposed && version === generation && !document.hidden;
 
@@ -64,10 +65,11 @@ export function followLocation(publish: (state: FollowLocation) => void) {
     try {
       const id = navigator.geolocation.watchPosition(
         (position) => {
-          if (!current() || !validPosition(position)) {
+          if (!current() || !validPosition(position) || position.timestamp < newest) {
             return;
           }
           clearTimeout(expiry);
+          newest = position.timestamp;
           publish({ position, status: "live" });
           expiry = setTimeout(stale, Math.max(0, 15000 - (Date.now() - position.timestamp)));
         },

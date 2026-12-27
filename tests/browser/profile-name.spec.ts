@@ -68,6 +68,8 @@ for (const language of ["en", "sv"] as const) {
     await expect(save).toBeDisabled();
     await expect(input).toHaveValue("");
     await expect(input).toHaveAttribute("placeholder", account.methods[0].label);
+    await input.fill("e\u0301".repeat(60));
+    await expect(input).toHaveValue("é".repeat(60));
     await input.fill("A".repeat(60));
     await input.press("End");
     await input.press("B");
@@ -103,6 +105,9 @@ for (const language of ["en", "sv"] as const) {
       await input.fill(unicode);
       await save.click();
     } else {
+      await input.fill("Temporary edit");
+      await expect(save).toBeEnabled();
+      await input.fill(unicode);
       await form.getByRole("button", { name: t("retry"), exact: true }).click();
     }
     await expect(sheet.locator(".account-summary strong")).toHaveText(unicode);

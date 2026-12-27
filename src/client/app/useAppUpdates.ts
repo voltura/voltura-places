@@ -108,6 +108,7 @@ export function useAppUpdates(
     } catch {
       if (accepted.current === request) {
         finish();
+        setReady(true);
         notify("storageFailure", true);
       }
 

@@ -80,15 +80,7 @@ export default function FollowRouteMap({
       markerZoomAnimation: false,
     }).setView([record.value.latitude, record.value.longitude], 15);
     instance.attributionControl.setPrefix(false);
-    for (const [direction, text] of [
-      ["in", t("zoomIn")],
-      ["out", t("zoomOut")],
-    ]) {
-      const control = container.current?.querySelector(".leaflet-control-zoom-" + direction);
-      control?.removeAttribute("title");
-      control?.setAttribute("aria-label", text);
-      control?.setAttribute("data-tooltip", text);
-    }
+
     map.current = instance;
     instance.createPane("follow-location").style.zIndex = "650";
     currentLayer.current = L.layerGroup().addTo(instance);
@@ -105,13 +97,21 @@ export default function FollowRouteMap({
     };
 
     const key = (event: KeyboardEvent) => {
+      if (
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        event.target !== instance.getContainer()
+      ) {
+        return;
+      }
       if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "+", "-", "="].includes(event.key)) {
         pause();
       }
     };
 
     const click = (event: MouseEvent) => {
-      if ((event.target as Element).closest(".leaflet-control-zoom")) {
+      if ((event.target as Element).closest(".leaflet-control-zoom a:not(.leaflet-disabled)")) {
         pause();
       }
     };
@@ -146,6 +146,17 @@ export default function FollowRouteMap({
       map.current = null;
     };
   }, []);
+  useEffect(() => {
+    for (const [direction, text] of [
+      ["in", t("zoomIn")],
+      ["out", t("zoomOut")],
+    ]) {
+      const control = container.current?.querySelector(".leaflet-control-zoom-" + direction);
+      control?.removeAttribute("title");
+      control?.setAttribute("aria-label", text);
+      control?.setAttribute("data-tooltip", text);
+    }
+  }, [t]);
   useEffect(
     () => mapBackgroundLayers(map.current!, background, setOffline, setFailed),
     [background],
@@ -218,7 +229,7 @@ export default function FollowRouteMap({
           {t("mapBackgroundUnavailable")}
         </p>
       )}
-      <div ref={container} className="places-map" aria-label={t("mapInstructions")} />
+      <div ref={container} className="places-map" aria-label={t("followInstructions")} />
       <div className="follow-route-controls">
         <button
           className="button outline"

@@ -25,6 +25,8 @@ test("built-in categories translate and appearance-only edits preserve their sto
     const draft = categoryNameDraft(record.value, "sv");
     expect(categoryName(record.value, "en")).toBe(builtInCategoryNames[record.id].en);
     expect(categoryName(record.value, "sv")).toBe(builtInCategoryNames[record.id].sv);
+    draft.namesChanged = true;
+    draft.names.en += " ";
     expect(categoryNameValue(record.value, draft)).toEqual({
       name: record.value.name,
       builtIn: record.value.builtIn,

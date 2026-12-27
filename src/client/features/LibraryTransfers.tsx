@@ -93,8 +93,15 @@ export function ImportDialog({
             {t("restoreTarget")} · <bdi>{target}</bdi>
           </strong>
           <br />
-          {backup.places.length} {t("places")} · {backup.routes?.length ?? 0} {t("routes")} ·{" "}
-          {backup.categories.length} {t("categories").toLowerCase()}
+          {backup.places.length === 1
+            ? t("placeCountOne")
+            : t("placeCountMany").replace("{count}", String(backup.places.length))}{" "}
+          ·{" "}
+          {backup.routes?.length === 1
+            ? t("routeCountOne")
+            : t("routeCountMany").replace("{count}", String(backup.routes?.length ?? 0))}{" "}
+          · {backup.categories.length}{" "}
+          {t(backup.categories.length === 1 ? "category" : "categories").toLowerCase()}
         </p>
         <p className="muted">{t("importDescription")}</p>
         <label className="radio-card">

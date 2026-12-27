@@ -53,7 +53,10 @@ export function SaveBarShortcut({
 
     const outside = (event: PointerEvent) => {
       if (event.target instanceof Node && !root.current?.contains(event.target)) {
-        dismissPopup(event, () => onOpenChange(false));
+        dismissPopup(event, () => {
+          onOpenChange(false);
+          trigger.current?.focus({ preventScroll: true });
+        });
       }
     };
 

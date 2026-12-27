@@ -181,7 +181,7 @@ test("recording samples, closes hidden/error segments, excludes stale callbacks 
     elapsed += 5000;
     now += 5000;
     success[0](fix(now));
-    await vi.waitFor(() => expect(state?.draft.count).toBe(2));
+    // The visibility boundary can arrive before the queued point is written.
     document.hidden = true;
     document.dispatchEvent(new Event("visibilitychange"));
     expect(clearWatch).toHaveBeenCalled();
@@ -201,7 +201,9 @@ test("recording samples, closes hidden/error segments, excludes stale callbacks 
     expect(draft.elapsed).toBe(30000);
     expect((await draftGeometry(draft)).segments.map((s) => s.length)).toEqual([2, 1, 1]);
     expect(release).toHaveBeenCalled();
-    const entity = await prepareRecordedRoute(draft);
+    const entity = await prepareRecordedRoute(draft, () => true, "Rutt");
+    expect(entity.value.name).toBe("Rutt");
+    expect(await getGeometry(workspace, entity.value.geometryId)).toBeUndefined();
     expect(entity.value.categoryId).toBe("route");
     expect(Date.parse(entity.value.stoppedAt) - Date.parse(entity.value.startedAt)).toBe(30000);
     const resumed = await startRouteRecording(
@@ -215,6 +217,13 @@ test("recording samples, closes hidden/error segments, excludes stale callbacks 
     const updated = await resumed.stop();
     await expect(saveRecordedRoute(workspace, entity, () => true)).rejects.toThrow("placeChanged");
     const finalEntity = await prepareRecordedRoute(updated);
+    await expect(
+      saveRecordedRoute(
+        workspace,
+        { ...finalEntity, value: { ...finalEntity.value, geometryId: "0".repeat(64) } },
+        () => true,
+      ),
+    ).rejects.toThrow("placeChanged");
     await saveRecordedRoute(workspace, finalEntity, () => true);
     await saveRecordedRoute(workspace, finalEntity, () => true);
     expect(livePlaces(await readWorkspace(workspace))).toHaveLength(1);
@@ -227,6 +236,88 @@ test("recording samples, closes hidden/error segments, excludes stale callbacks 
   }
 });
 
+test("a denied watch stays stopped across visibility changes and optional APIs cannot strand a lock", async () => {
+  const doc = Object.assign(new EventTarget(), { hidden: true });
+  vi.stubGlobal("document", doc);
+
+  const fail = () => {
+    throw new Error("unavailable");
+  };
+
+  const errors: PositionErrorCallback[] = [];
+  vi.stubGlobal("navigator", {
+    locks,
+    permissions: { query: fail },
+    wakeLock: { request: fail },
+    geolocation: {
+      watchPosition: (_success: PositionCallback, error: PositionErrorCallback) =>
+        errors.push(error),
+      clearWatch: fail,
+    },
+  });
+  const states: RecordingState[] = [];
+  const capture = await startRouteRecording(
+    crypto.randomUUID(),
+    5,
+    () => true,
+    (state) => states.push(state),
+  );
+  try {
+    expect(states.at(-1)?.location).toBe("paused");
+    doc.hidden = false;
+    doc.dispatchEvent(new Event("visibilitychange"));
+    errors[0]({ code: 1 } as GeolocationPositionError);
+    doc.hidden = true;
+    doc.dispatchEvent(new Event("visibilitychange"));
+    doc.hidden = false;
+    doc.dispatchEvent(new Event("visibilitychange"));
+    expect(errors).toHaveLength(1);
+    expect(states.at(-1)?.location).toBe("denied");
+    capture.retry();
+    expect(errors).toHaveLength(2);
+  } finally {
+    await capture.stop();
+  }
+  expect(held).toBe(false);
+});
+test("stopping after queued fixes preserves stop time and breaks gaps on clock rollback", async () => {
+  const doc = Object.assign(new EventTarget(), { hidden: false });
+  vi.stubGlobal("document", doc);
+  let now = 100000;
+  let elapsed = 0;
+  vi.spyOn(Date, "now").mockImplementation(() => now);
+  vi.spyOn(performance, "now").mockImplementation(() => elapsed);
+  let deliver!: PositionCallback;
+  vi.stubGlobal("navigator", {
+    locks,
+    geolocation: {
+      watchPosition: (success: PositionCallback) => {
+        deliver = success;
+
+        return 1;
+      },
+      clearWatch: vi.fn(),
+    },
+  });
+  const capture = await startRouteRecording(
+    crypto.randomUUID(),
+    5,
+    () => true,
+    () => {},
+  );
+  deliver(fix(now));
+  elapsed += 5000;
+  now -= 5000;
+  deliver(fix(now));
+  elapsed += 5000;
+  now += 5000;
+  deliver(fix(now));
+  const stopping = capture.stop();
+  elapsed += 6000;
+  const draft = await stopping;
+  expect(draft.elapsed).toBe(10000);
+  expect((await draftGeometry(draft)).segments.map((s) => s.length)).toEqual([1, 2]);
+});
 test("poor accuracy survives retry and a stalled watch restarts automatically", async () => {
   vi.stubGlobal("document", Object.assign(new EventTarget(), { hidden: false }));
   let now = 0;
@@ -297,6 +388,66 @@ test("geometry and metadata remain partitioned; copies have geometry but no priv
   expect((await copyPlaceToWorkspace(source, target, item.id)).copied).toBe(false);
 });
 
+test("a full category library rejects a shared route before reserving path storage", async () => {
+  const item = await route(crypto.randomUUID());
+  const key = crypto.randomUUID();
+  const max = entityLimits.category;
+  try {
+    const w = await readWorkspace(key);
+    Object.defineProperty(entityLimits, "category", {
+      value: w.records.filter((r) => r.kind === "category").length,
+    });
+    await expect(
+      saveRouteSnapshot(
+        key,
+        crypto.randomUUID(),
+        { version: 1, category: { name: "Custom", color: "blue" }, geometry, route: item.value },
+        () => true,
+      ),
+    ).rejects.toThrow("libraryLimit");
+    expect(await getGeometry(key, item.value.geometryId)).toBeUndefined();
+  } finally {
+    Object.defineProperty(entityLimits, "category", { value: max });
+  }
+});
+test("stable copies preserve distinct sources, deleted category fallback and kind checks", async () => {
+  const from = crypto.randomUUID();
+  const to = crypto.randomUUID();
+  const item = await route(from);
+  item.value.categoryId = "custom";
+  const category = {
+    kind: "category" as const,
+    id: "custom",
+    value: { name: "Custom", color: "blue" as const },
+  };
+  await saveEntity(from, category);
+  await saveEntity(from, item);
+  const result = await copyPlaceToWorkspace(from, to, item.id);
+  const first = livePlaces(result.workspace)[0];
+  expect(first.value.categoryId).toMatch(/^copy-/);
+  await deleteEntity(to, first.value.categoryId);
+  await saveEntity(to, { ...category, id: "unrelated" });
+  const second = { ...item, id: crypto.randomUUID() };
+  await saveEntity(from, second);
+  const copy = await copyPlaceToWorkspace(from, to, second.id);
+  expect(copy.copied).toBe(true);
+  expect(livePlaces(copy.workspace).map((p) => p.value.categoryId)).toEqual(["other", "other"]);
+  const opposite = crypto.randomUUID();
+  await saveEntity(opposite, {
+    kind: "place",
+    id: first.id,
+    value: {
+      name: "Other record",
+      categoryId: "other",
+      latitude: 0,
+      longitude: 0,
+      accuracy: null,
+      capturedAt: item.value.capturedAt,
+      updatedAt: item.value.updatedAt,
+    },
+  });
+  await expect(copyPlaceToWorkspace(from, opposite, item.id)).rejects.toThrow("placeChanged");
+});
 test("a fetched route snapshot saves offline, retries without duplicates and honors cancellation", async () => {
   const source = crypto.randomUUID();
   const destination = crypto.randomUUID();
@@ -334,6 +485,9 @@ test("v3 backups round-trip geometry/status and reject forged summaries before w
   await importBackup(target, backup);
   expect(livePlaces(await readWorkspace(target))[0].value).toEqual(item.value);
   expect(visitStatuses((await readWorkspace(target)).records, target).get(item.id)).toBe("visited");
+  const corrupt = structuredClone(backup);
+  corrupt.geometry![0].data = "{";
+  await expect(importBackup(crypto.randomUUID(), corrupt)).rejects.toThrow("invalidImport");
   const forged = structuredClone(backup);
   forged.routes![0].value.distance++;
   const rejected = crypto.randomUUID();

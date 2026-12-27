@@ -518,11 +518,7 @@ export async function copyPlaceToWorkspace(
       to,
       (w) => {
         const previous = w.records.find((record) => record.id === newId);
-        if (
-          !previous ||
-          previous.deleted ||
-          (previous.kind !== "place" && previous.kind !== "route")
-        ) {
+        if (!previous || previous.deleted || previous.kind !== place.kind) {
           throw new Error("placeChanged");
         }
 
@@ -558,7 +554,7 @@ export async function copyPlaceToWorkspace(
       }
       const previous = w.records.find((record) => record.id === newId);
       if (previous) {
-        if (previous.deleted || (previous.kind !== "place" && previous.kind !== "route")) {
+        if (previous.deleted || previous.kind !== place.kind) {
           throw new Error("placeChanged");
         }
 
@@ -583,6 +579,7 @@ export async function copyPlaceToWorkspace(
           (record) =>
             (record.kind === "place" || record.kind === "route") &&
             !record.deleted &&
+            !/^copy-[a-f0-9]{64}$/.test(record.id) &&
             sameValue(content(record.value), expected),
         )
       ) {
@@ -594,7 +591,8 @@ export async function copyPlaceToWorkspace(
           (record) =>
             record.id === copiedCategoryId && record.kind === "category" && !record.deleted,
         );
-        for (const candidate of same ? [] : w.records) {
+        const reserved = w.records.some((record) => record.id === copiedCategoryId);
+        for (const candidate of reserved ? [] : w.records) {
           if (
             candidate.kind !== "category" ||
             candidate.deleted ||
@@ -608,7 +606,6 @@ export async function copyPlaceToWorkspace(
             break;
           }
         }
-        const reserved = w.records.some((record) => record.id === copiedCategoryId);
         categoryId = same?.id ?? (reserved ? "other" : copiedCategoryId);
         if (!same && !reserved) {
           write(w, { ...category, id: categoryId });
@@ -761,7 +758,12 @@ export async function importBackup(
   const paths = [];
   let geometryBytes = 0;
   for (const attachment of b.geometry ?? []) {
-    const checked = await canonicalGeometry(JSON.parse(attachment.data));
+    let checked;
+    try {
+      checked = await canonicalGeometry(JSON.parse(attachment.data));
+    } catch {
+      throw new Error("invalidImport");
+    }
     if (checked.id !== attachment.id || !neededGeometry.has(checked.id)) {
       throw new Error("invalidImport");
     }
@@ -1114,7 +1116,6 @@ function placeMatches(records: RecordState[]) {
   }
 
   return {
-    add,
     find(id: string, value: unknown, matchValue = true) {
       const identity = byId.get(id);
       if (!matchValue) {
@@ -1319,8 +1320,22 @@ export async function reconcileDevicePlaces(
   );
   const existingMatches = placeMatches(account.reconciled ? account.records : cloud);
 
-  const matchByValue = (r: DevicePlace) =>
-    !transfers[r.id] || transfers[r.id].generation === r.generation;
+  // Only legacy records are eligible for value matching. Distinct guest identities
+  // can have identical place data and different private visits.
+  const claimed = new Set([...Object.values(account.guestPlaces ?? {}), ...ids.values()]);
+  const legacyMatches = new Set<string>();
+  for (const r of source) {
+    if (transfers[r.id] && transfers[r.id].generation !== r.generation) {
+      continue;
+    }
+    const match = existingMatches.find(ids.get(r.id)!, r.value);
+    if (match && !claimed.has(match.id) && !/^guest-[a-f0-9]{64}$/.test(match.id)) {
+      legacyMatches.add(r.id);
+      claimed.add(match.id);
+    }
+  }
+
+  const matchByValue = (r: DevicePlace) => legacyMatches.has(r.id);
 
   if (decision !== "skip") {
     for (const route of source) {
@@ -1490,7 +1505,7 @@ export async function reconcileDevicePlaces(
         categories.set(r.value.categoryId, categoryId);
       }
       const id = ids.get(r.id)!;
-      const copied = batch.write(
+      batch.write(
         entitySchema.parse({
           ...r,
           id,
@@ -1503,7 +1518,7 @@ export async function reconcileDevicePlaces(
           },
         }),
       );
-      existingPlaces.add(copied);
+
       w.guestPlaces[r.id] = id;
       currentGuest.deviceTransfers[r.id] = {
         account: key,

@@ -171,6 +171,11 @@ export function Editor({
     void getDraft(workspace)
       .then((d) => {
         const parsed = draftSchema.safeParse(d);
+        if (active && !parsed.success && d && typeof d === "object" && "id" in d && d.id === id) {
+          setDraftReadError(true);
+
+          return;
+        }
         if (active && parsed.success && parsed.data.id === id) {
           const v = parsed.data;
           // Legacy drafts have no trustworthy comparison base: preserve both versions.
@@ -282,7 +287,7 @@ export function Editor({
     const parsed = placeSchema.safeParse({
       name,
       description,
-      categoryId,
+      categoryId: selectedCategory?.id ?? "other",
       latitude: Number(latitude.replace(",", ".")),
       longitude: Number(longitude.replace(",", ".")),
       accuracy,
@@ -356,13 +361,7 @@ export function Editor({
       onClose();
     } catch (error) {
       setDiscardingPlace(false);
-      setError(
-        t(
-          error instanceof Error && error.message === "familyAccessEnded"
-            ? "familyAccessEnded"
-            : "storageFailure",
-        ),
-      );
+      setError(t(libraryErrorMessage(error)));
     } finally {
       setBusy(false);
     }
@@ -451,7 +450,7 @@ export function Editor({
             <button
               type="button"
               className="button outline"
-              disabled={busy || locating || photoBusy || !ready}
+              disabled={busy || locating || photoBusy || !ready || draftWriteError}
               onClick={onUpdate}
             >
               <CircleArrowUp size={20} aria-hidden="true" />
@@ -537,7 +536,10 @@ export function Editor({
                 <span>{selectedCategory ? categoryLabel(selectedCategory) : t("other")}</span>
               </span>
               <ChevronDown size={20} aria-hidden="true" />
-              <select value={categoryId} onChange={(e) => setCategory(e.target.value)}>
+              <select
+                value={selectedCategory?.id ?? "other"}
+                onChange={(e) => setCategory(e.target.value)}
+              >
                 {categories.map((c) => (
                   <option key={c.id} value={c.id}>
                     <CategoryIcon record={c} />
@@ -573,7 +575,6 @@ export function Editor({
               disabled={locating}
               onClick={() => {
                 stopRefinement.current();
-                setLocationUpdated(false);
                 if (reviewGps) {
                   setGpsReview(true);
 
@@ -641,7 +642,7 @@ export function Editor({
               </button>
             </div>
           )}
-          {locationUpdated && initial && !fresh && (
+          {locationUpdated && entity && !fresh && (
             <p role="status" className="small muted editor-location-feedback">
               {t("editorLocationUpdated")}
             </p>
@@ -704,6 +705,7 @@ export function Editor({
             </div>
           )}
           <PhotoPicker
+            manualAvailable={!initial && manualLocation}
             workspace={workspace}
             id={photoId}
             t={t}

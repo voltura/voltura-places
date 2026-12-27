@@ -194,7 +194,12 @@ for (const width of [1366, 390, 320]) {
       ).toBe(true);
       await rows.nth(2).click();
       await expect(page.locator(".save-destination")).toHaveText("Save to Weekend hikes");
-      await page.locator(".save-destination").click();
+      await page.locator(".save-destination").press("ArrowUp");
+      await expect(page.locator(".save-destination")).toHaveAttribute(
+        "aria-controls",
+        "library-options",
+      );
+      await expect(trigger).not.toHaveAttribute("aria-controls", /.+/);
       await page.locator(".library-choice").first().click();
       await expect(trigger).not.toHaveAttribute("data-highlight", "true");
     },
@@ -243,6 +248,8 @@ test("email and code use themed hints and validation instead of browser balloons
   await email.fill("fixture@example.com");
   await submit.click();
   const code = page.getByLabel("Six-digit code", { exact: true });
+  await expect(code).toBeFocused();
+  await expect(code).toHaveAccessibleDescription(/six digits/);
   await code.hover();
   await expect(tip).toContainText("six digits");
   await code.fill("123");
@@ -250,6 +257,15 @@ test("email and code use themed hints and validation instead of browser balloons
   await expect(error).toContainText("all six digits");
   await expect(code).toBeFocused();
   expect(requests).toBe(1);
+  await code.evaluate((input) => {
+    const data = new DataTransfer();
+    data.setData("text", "123 456");
+    input.dispatchEvent(
+      new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }),
+    );
+  });
+  await expect(code).toHaveValue("123456");
+  await expect(error).toHaveCount(0);
 });
 
 test("a pending logout completes before a callback, and focus cannot replace the return read", async ({

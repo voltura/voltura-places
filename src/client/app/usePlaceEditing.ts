@@ -149,9 +149,11 @@ export function usePlaceEditing({
             setEditor(
               (existing) =>
                 existing ?? {
-                  entity: w.records.find(
-                    (r) => r.id === id && (r.kind === "place" || r.kind === "route") && !r.deleted,
-                  ),
+                  entity:
+                    w.records.find(
+                      (r) =>
+                        r.id === id && (r.kind === "place" || r.kind === "route") && !r.deleted,
+                    ) ?? (original?.kind === "route" && original.id === id ? original : undefined),
                   draftId: id,
                 },
             );
@@ -355,9 +357,9 @@ export function usePlaceEditing({
       if (operation.isCurrent()) {
         sync();
       }
-    } catch {
+    } catch (error) {
       if (operation.isCurrent()) {
-        notify("storageFailure", true);
+        notify(libraryErrorMessage(error), true);
       }
     } finally {
       if (placeDeletePending.current === pending) {
@@ -381,9 +383,9 @@ export function usePlaceEditing({
       if (operation.isCurrent()) {
         sync();
       }
-    } catch {
+    } catch (error) {
       if (operation.isCurrent()) {
-        notify("storageFailure", true);
+        notify(libraryErrorMessage(error), true);
       }
     }
   }

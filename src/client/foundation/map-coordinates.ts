@@ -19,4 +19,4 @@ export function longitudeArcStart(values: number[]) {
 }
 
 export const wrapLongitude = (longitude: number, start: number) =>
-  longitude < start ? longitude + 360 : longitude;
+  longitude + 360 * Math.ceil((start - longitude) / 360);

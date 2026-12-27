@@ -5,7 +5,7 @@ import { decodePhoto } from "../../shared/photos";
 import { putGeometry } from "./route-store";
 import { makeBackupPhoto, putPhotos } from "./photo-store";
 import { changeWorkspace, readWorkspace } from "./library";
-import { write, sameValue } from "./library-records";
+import { write, sameValue, enforceCapacity } from "./library-records";
 import { digest } from "../../shared/digest";
 import { api } from "./http";
 
@@ -79,10 +79,10 @@ export async function fetchRouteShare(token: string) {
   return snapshot;
 }
 
-export async function createRouteShare(workspace: string, id: string) {
+export async function createRouteShare(workspace: string, id: string, revision: number) {
   const result = z
     .object({ token: z.string().regex(/^[a-f0-9]{64}$/) })
-    .parse(await api(`/api/v1/route-shares/${id}`, {}, workspace));
+    .parse(await api(`/api/v1/route-shares/${id}`, { revision }, workspace));
 
   return `${location.origin}/#route=${result.token}`;
 }
@@ -97,38 +97,39 @@ export async function saveRouteSnapshot(
   snapshot: RouteSnapshot,
   isCurrent: () => boolean,
 ) {
-  if ((await readWorkspace(workspace)).records.some((r) => r.id === id)) {
+  const preview = await readWorkspace(workspace);
+  const photoId = snapshot.photo ? id : null;
+  const categoryId = "shared-" + (await digest(JSON.stringify(snapshot.category)));
+
+  const insert = (w: typeof preview) => {
+    if (w.records.some((r) => r.id === id)) {
+      return false;
+    }
+    let category = w.records.find(
+      (r) => r.kind === "category" && !r.deleted && sameValue(r.value, snapshot.category),
+    );
+    if (!category && !w.records.some((r) => r.id === categoryId)) {
+      category = write(w, { id: categoryId, kind: "category", value: snapshot.category });
+    }
+    write(w, {
+      id,
+      kind: "route",
+      value: {
+        ...snapshot.route,
+        categoryId: category?.id ?? "other",
+        photoId,
+        updatedAt: new Date().toISOString(),
+      },
+    });
+  };
+
+  if (insert(preview) === false) {
     return;
   }
+  enforceCapacity(preview);
   await putGeometry(workspace, snapshot.geometry, isCurrent);
-  const photoId = snapshot.photo ? crypto.randomUUID() : null;
   if (photoId && snapshot.photo) {
     await putPhotos([await makeBackupPhoto(workspace, photoId, snapshot.photo)], isCurrent);
   }
-  const categoryId = "shared-" + (await digest(JSON.stringify(snapshot.category)));
-  await changeWorkspace(
-    workspace,
-    (w) => {
-      if (w.records.some((r) => r.id === id)) {
-        return false;
-      }
-      let category = w.records.find(
-        (r) => r.kind === "category" && !r.deleted && sameValue(r.value, snapshot.category),
-      );
-      if (!category && !w.records.some((r) => r.id === categoryId)) {
-        category = write(w, { id: categoryId, kind: "category", value: snapshot.category });
-      }
-      write(w, {
-        id,
-        kind: "route",
-        value: {
-          ...snapshot.route,
-          categoryId: category?.id ?? "other",
-          photoId,
-          updatedAt: new Date().toISOString(),
-        },
-      });
-    },
-    { isCurrent },
-  );
+  await changeWorkspace(workspace, insert, { isCurrent });
 }

@@ -44,6 +44,26 @@ const live = async (key: string) =>
     (r): r is Extract<typeof r, { kind: "place" }> => r.kind === "place" && !r.deleted,
   );
 
+test("identical guest places keep distinct statuses through confirmed transfer", async () => {
+  const first = place();
+  await saveEntity("guest", first, undefined, false, () => true, "visited");
+  await saveEntity(
+    "guest",
+    { ...first, id: crypto.randomUUID() },
+    undefined,
+    false,
+    () => true,
+    "want",
+  );
+  expect(await reconcileDevicePlaces(account, [], "auto")).toBe(2);
+  expect(await live(account)).toHaveLength(2);
+  expect(
+    [...visitStatuses((await readWorkspace(account)).records, account).values()].sort(),
+  ).toEqual(["visited", "want"]);
+  await confirmWrites(account);
+  expect(await finishDevicePlaceTransfer(account)).toBe(2);
+});
+
 async function confirmWrites(key: string) {
   for (let i = 0; i < 6000; i++) {
     const flight = await prepareMutation(key);

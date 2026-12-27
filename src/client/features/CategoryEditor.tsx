@@ -138,7 +138,7 @@ export function CategoryEditor({
               <input
                 id="category-name"
                 value={categoryEdit.names[categoryEdit.nameLanguage] ?? ""}
-                placeholder={categoryEdit.names.en || categoryEdit.names.sv || ""}
+                placeholder={categoryEdit.names.en?.trim() || categoryEdit.names.sv?.trim() || ""}
                 maxLength={60}
                 required={!Object.values(categoryEdit.names).some((name) => name?.trim())}
                 onChange={(e) =>

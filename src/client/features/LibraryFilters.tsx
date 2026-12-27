@@ -27,7 +27,9 @@ export type FilterProps = {
   onClearMapFocus: () => void;
 };
 
-export function FilterButton(props: FilterProps) {
+type SheetProps = FilterProps & { clearFilters: () => void };
+
+export function FilterButton(props: SheetProps) {
   const { t, extra, visitFilter } = props;
   const [open, setOpen] = useState(false);
   const active = hasLibraryFilters(extra) || visitFilter !== "all";
@@ -65,7 +67,9 @@ function FilterSheet({
   canSortClosest,
   setSort,
   onClearMapFocus,
-}: FilterProps & { close: () => void }) {
+  clearFilters,
+}: SheetProps & { close: () => void }) {
+  const [reset, setReset] = useState(false);
   const [next, setNext] = useState(extra);
   const [visit, setVisit] = useState(visitFilter);
   const [compact, compactChange] = useState(!!prefs.compactRows);
@@ -99,6 +103,9 @@ function FilterSheet({
     if (next.radius && !extra.radius) {
       setSort("closest");
     }
+    if (reset) {
+      clearFilters();
+    }
     setExtra(next);
     setVisitFilter(visit);
     setCompact(compact);
@@ -124,6 +131,7 @@ function FilterSheet({
           <button
             className="button outline"
             onClick={() => {
+              setReset(true);
               setNext(defaultFilters);
               setVisit("all");
               cancel.current();
@@ -180,7 +188,9 @@ function FilterSheet({
             >
               <option value="">{t("allCollections")}</option>
               {collections.map((name) => (
-                <option key={name}>{name}</option>
+                <option key={name} value={name}>
+                  {name}
+                </option>
               ))}
             </SelectField>
           </label>
@@ -193,6 +203,8 @@ function FilterSheet({
             <SelectField
               value={next.radius}
               onChange={(e) => {
+                cancel.current();
+                setFinding(false);
                 setNext({ ...next, radius: Number(e.target.value) });
                 setFailure(null);
               }}

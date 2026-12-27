@@ -1,4 +1,7 @@
 export const en = {
+  matchingPlaceOne: "{matching} of 1 place matched",
+  matchingRouteOne: "{matching} of 1 route matched",
+  excludedPhotos: "Remove the Without photos filter to see photos here.",
   matchingRoutesCount: "{matching} of {total} routes match",
   chatGPTLinkHint: "To link ChatGPT, open Account & sync → Sign-in methods → Link ChatGPT.",
   guestHint: "Keep your places in this browser without signing in.",
@@ -151,6 +154,7 @@ export const en = {
   recordingVisible: "Keep Places open to record.",
   recordingWaiting: "Waiting for location…",
   routeResume: "Resume recording",
+  recordingUnsupported: "This browser cannot record routes.",
   routeBusy: "Recording is open in another tab. Stop it there first.",
   routeSave: "Save route",
   routeDiscard: "Discard recording",
@@ -163,6 +167,8 @@ export const en = {
   mapBackground: "Map background",
   openStreetMap: "OpenStreetMap",
   naturkartan: "Naturkartan",
+  shareRoute: "Share route",
+  routeLoadFailed: "Could not open this route. Check the link and your connection.",
   sharedRouteTitle: "Shared route",
   routeStartMarker: "Route start",
   routeEndMarker: "Route finish",
@@ -213,6 +219,7 @@ export const en = {
   mapPreviewUnavailable: "Background map unavailable. The saved location is still shown.",
   navigate: "Navigate",
   showAllPlaces: "Show all",
+  followInstructions: "Use + and − to zoom, or arrow keys to move the map.",
   mapPlaces: "places on map",
   mapPlace: "place on map",
   choosePlace: "Choose place",
@@ -464,6 +471,10 @@ export const en = {
   dismissMessage: "Dismiss message",
   done: "Done",
   delete: "Delete",
+  deleteRoute: "Delete this route?",
+  deleteRouteBody: "This removes the route from this library and its synced devices.",
+  photoNoGps:
+    "This photo has no readable location. Use your current location or choose another photo.",
   deletePlace: "Delete this place?",
   placeDetails: "Place details",
   deletePlaceBody: "This removes the place from this library and its synced devices.",
@@ -566,7 +577,7 @@ export const en = {
   teal: "Teal",
   cyan: "Cyan",
   deleteCategory: "Delete category?",
-  deleteCategoryBody: "Its places move to Other.",
+  deleteCategoryBody: "Its places move to Other. Routes in this category move there too.",
   parking: "Parking",
   food: "Food & drink",
   outdoors: "Outdoors",
@@ -672,6 +683,7 @@ export const en = {
   googlePreviewUnavailable: "Google sign-in is not configured in this local preview.",
   emailPreviewUnavailable: "Email sign-in is not configured in this local preview.",
   email: "Email address",
+  codeTooSoon: "Wait one minute before requesting another code.",
   sendCode: "Email a sign-in code",
   code: "Six-digit code",
   invalidSignInCode:
@@ -797,6 +809,9 @@ export const en = {
 export type Message = keyof typeof en;
 export type Language = "en" | "sv";
 export const sv: Record<Message, string> = {
+  matchingPlaceOne: "{matching} av 1 plats matchar",
+  matchingRouteOne: "{matching} av 1 rutt matchar",
+  excludedPhotos: "Ta bort filtret Utan foton för att visa foton här.",
   matchingRoutesCount: "{matching} av {total} rutter matchar",
   chatGPTLinkHint:
     "För att koppla ChatGPT, öppna Konto och synkronisering → Inloggningsmetoder → Koppla ChatGPT.",
@@ -935,6 +950,7 @@ export const sv: Record<Message, string> = {
   recordingVisible: "Ha Places öppet för att spela in.",
   recordingWaiting: "Väntar på position…",
   routeResume: "Fortsätt spela in",
+  recordingUnsupported: "Den här webbläsaren kan inte spela in rutter.",
   routeBusy: "Inspelning pågår i en annan flik. Stoppa den där först.",
   routeSave: "Spara rutt",
   routeDiscard: "Kasta inspelning",
@@ -947,6 +963,8 @@ export const sv: Record<Message, string> = {
   mapBackground: "Kartbakgrund",
   openStreetMap: "OpenStreetMap",
   naturkartan: "Naturkartan",
+  shareRoute: "Dela rutt",
+  routeLoadFailed: "Det gick inte att öppna rutten. Kontrollera länken och din anslutning.",
   sharedRouteTitle: "Delad rutt",
   routeStartMarker: "Ruttens start",
   routeEndMarker: "Ruttens slut",
@@ -1013,6 +1031,7 @@ export const sv: Record<Message, string> = {
     "Bakgrundskartan är inte tillgänglig. Den sparade platsen visas fortfarande.",
   navigate: "Navigera",
   showAllPlaces: "Visa alla",
+  followInstructions: "Zooma med + och − eller flytta kartan med piltangenterna.",
   mapPlaces: "platser på kartan",
   mapPlace: "plats på kartan",
   choosePlace: "Välj plats",
@@ -1268,6 +1287,10 @@ export const sv: Record<Message, string> = {
   dismissMessage: "Stäng meddelandet",
   done: "Klart",
   delete: "Ta bort",
+  deleteRoute: "Ta bort rutten?",
+  deleteRouteBody: "Rutten tas bort från detta bibliotek och dess synkroniserade enheter.",
+  photoNoGps:
+    "Bilden saknar läsbar platsinformation. Använd nuvarande plats eller välj en annan bild.",
   deletePlace: "Ta bort platsen?",
   placeDetails: "Platsinformation",
   deletePlaceBody: "Platsen tas bort från detta bibliotek och dess synkroniserade enheter.",
@@ -1370,7 +1393,7 @@ export const sv: Record<Message, string> = {
   teal: "Blågrön",
   cyan: "Turkos",
   deleteCategory: "Ta bort kategorin?",
-  deleteCategoryBody: "Platserna flyttas till Övrigt.",
+  deleteCategoryBody: "Platserna flyttas till Övrigt. Det gör även rutterna i kategorin.",
   parking: "Parkering",
   food: "Mat och dryck",
   outdoors: "Friluftsliv",
@@ -1486,6 +1509,7 @@ export const sv: Record<Message, string> = {
   emailPreviewUnavailable:
     "Inloggning med e-post är inte konfigurerad i den här lokala förhandsvisningen.",
   email: "E-postadress",
+  codeTooSoon: "Vänta en minut innan du begär en ny kod.",
   sendCode: "Skicka en inloggningskod",
   code: "Sexsiffrig kod",
   invalidSignInCode:
@@ -1617,6 +1641,10 @@ export function libraryErrorMessage(error: unknown, fallback: Message = "storage
   return error instanceof Error &&
     [
       "collectionLimit",
+      "invalidImport",
+      "routeLimit",
+      "recordingUnsupported",
+      "gpsUnsupported",
       "libraryLimit",
       "photoQuota",
       "routeQuota",

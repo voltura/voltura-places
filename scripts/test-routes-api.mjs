@@ -213,6 +213,11 @@ try {
   const read = (token, who) =>
     req("/api/v1/route-share", who, "GET", undefined, { "X-Places-Route-Token": token });
 
+  check(
+    (await req(sharePath, a, "POST", { revision: 999 })).status,
+    409,
+    "cannot share an unseen route revision",
+  );
   const token = await create();
   check(
     (await req("/api/v1/route-share", a)).status,

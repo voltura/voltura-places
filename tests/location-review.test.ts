@@ -25,6 +25,22 @@ import {
   type LocationReviewState,
 } from "../src/client/foundation/location-review";
 
+test("a one-shot failure delivered after sleep respects the wall clock deadline", () => {
+  vi.useFakeTimers();
+  try {
+    const failure = vi.fn();
+    const geo = {
+      getCurrentPosition: (_success: PositionCallback, reject: PositionErrorCallback) => {
+        vi.setSystemTime(Date.now() + 61000);
+        reject({ code: 2 } as GeolocationPositionError);
+      },
+    } as unknown as Geolocation;
+    captureLocation(vi.fn(), failure, geo);
+    expect(failure).toHaveBeenCalledWith("gpsTimeout");
+  } finally {
+    vi.useRealTimers();
+  }
+});
 test("first permission grant restarts a stalled watch and saves once without reloading", async () => {
   vi.useFakeTimers();
   const status = Object.assign(new EventTarget(), { state: "prompt" });

@@ -1,3 +1,4 @@
+import { categoryName, type CategoryLanguage } from "../../shared/category-names";
 import { Suspense } from "react";
 import { DeferredPlacesMap } from "../features/DeferredPlacesMap";
 import { familyKey } from "../../shared/families";
@@ -12,6 +13,7 @@ import type { Place, PlaceRecord } from "../../shared/model";
 import type { Message } from "../foundation/i18n";
 
 export function SharingDialogs({
+  language,
   sharing,
   editing,
   workspaceController,
@@ -21,6 +23,7 @@ export function SharingDialogs({
   openMaps,
   followRoute,
 }: {
+  language: CategoryLanguage;
   sharing: Sharing;
   editing: PlaceEditing;
   workspaceController: WorkspaceController;
@@ -58,7 +61,7 @@ export function SharingDialogs({
         >
           <div className="stack">
             <h3>{sharing.routeSnapshot.snapshot.route.name}</h3>
-            <p>{sharing.routeSnapshot.snapshot.category.name}</p>
+            <p>{categoryName(sharing.routeSnapshot.snapshot.category, language)}</p>
             <p className="place-description">{sharing.routeSnapshot.snapshot.route.description}</p>
             {sharing.routeSnapshot.snapshot.photo && (
               <img
@@ -130,7 +133,11 @@ export function SharingDialogs({
       {sharePlace && (
         <Sheet
           key={copyGroupPicker ? "share-group" : "share-place"}
-          title={copyGroupPicker ? t("shareToGroup") : t("share")}
+          title={
+            copyGroupPicker
+              ? t("shareToGroup")
+              : t(sharePlace.kind === "route" ? "shareRoute" : "share")
+          }
           onClose={() => setSharePlace(null)}
           closeLabel={t("close")}
         >
@@ -159,7 +166,8 @@ export function SharingDialogs({
                 className="button outline"
                 disabled={
                   sharing.routeShareBusy ||
-                  (sharePlace.kind === "route" && (!account.account || !navigator.onLine))
+                  (sharePlace.kind === "route" &&
+                    (!canWrite || !account.account || !navigator.onLine))
                 }
                 onClick={() => void share(sharePlace)}
               >
@@ -181,7 +189,9 @@ export function SharingDialogs({
                 <>
                   <button
                     className="button outline"
-                    disabled={sharing.routeShareBusy || !account.account || !navigator.onLine}
+                    disabled={
+                      sharing.routeShareBusy || !canWrite || !account.account || !navigator.onLine
+                    }
                     onClick={() => void sharing.revokeRoute(sharePlace.id)}
                   >
                     {t("routeRevoke")}

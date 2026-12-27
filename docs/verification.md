@@ -1,3 +1,122 @@
+# 0.6.4 — Bug fixes, 27 December 2026
+
+These 100 entries describe the failure cases addressed in this release. Related symptoms are grouped. The list includes findings from source review as well as reproduced failures. Automated checks cover the release as a whole. Individual entries do not imply separate end-to-end reproductions or physical-device testing.
+
+## Route recording and following
+
+1. A fix queued just before Stop or Hide could move across a segment boundary.
+2. Waiting for pending writes inflated the final recording time.
+3. A backwards GPS timestamp could join locations across a clock discontinuity.
+4. Synchronous browser errors during permission queries, wake lock requests or GPS cleanup could prevent recording or strand a watch or lock.
+5. Hiding and returning could restart GPS after permission denial.
+6. Starting in a hidden tab reported waiting instead of paused.
+7. Unsupported GPS or recording APIs produced storage errors.
+8. At the recording limit, a failed final checkpoint went unreported and a full draft could resume.
+9. Preparing a draft permanently allocated a path before Save and saving did not verify the path against the current draft.
+10. A delayed editor autosave could outlive a successful route save.
+11. Discarding a recovered recording left its matching editor draft.
+12. A locked or read-only recovery sheet could trap the user.
+13. Swedish recordings defaulted to an English name.
+14. Short routes showed zero minutes.
+15. Stopped drafts still instructed the user to stop recording.
+16. A late older GPS fix displaced a newer position while following.
+
+## Sharing, backup and storage
+
+17. Clipboard refusal lost the fallback URL behind a false success notice.
+18. A new shared link could leave the previous sheet open or accept a stale route response.
+19. Finishing a route save could close a newer incoming route.
+20. A failed revocation left an error after a successful retry.
+21. Shared route categories ignored the chosen language.
+22. Route sharing and failed route links incorrectly referred to places.
+23. Read-only copies offered public link changes that could never succeed.
+24. A changed server revision could publish a route the sender had not reviewed.
+25. Failed snapshot imports could leave retained geometry at capacity or allocate a fresh photo on each retry.
+26. Corrupt UTF-8 bytes could silently alter imported text.
+27. Corrupt path data produced a storage error during restore.
+28. Import summaries used plural labels for single records.
+29. Distinct identical guest records could collapse and lose personal visits.
+30. A stable group copy of the opposite kind counted as a duplicate.
+31. Different stable source IDs with equal content could be treated as legacy duplicates.
+32. A deleted copied category could be replaced by an unrelated namesake.
+33. The storage panel missed downloads in the current tab.
+34. An older storage read could replace newer totals.
+35. Private library counts could disappear during a failed group-menu refresh.
+
+## Browsing and controls
+
+36. Direct Save could bypass the collection picker membership limit.
+37. Collection filter options collapsed repeated internal spaces.
+38. Deleting the last sample collection membership left a phantom filter.
+39. System theme changes left the sample library in the old theme.
+40. Clear filters in the sheet left search and category active.
+41. Changing radius could leave an obsolete GPS request blocking results.
+42. The signed-in Gallery heading counted records without photos.
+43. An empty Gallery lost its heading and onboarding actions.
+44. Gallery suggested adding photos while the filter excluded them.
+45. A fullscreen selection could leave the previous split preview highlighted.
+46. A group visit conflict could carry the name of an unrelated private place.
+47. A pinned result shifted keyboard focus to an old row after Show more.
+48. Repeated row map actions lacked accessible record context.
+49. Single-result filter descriptions used plural nouns.
+50. Cache read failures left stale Saved or indefinite Working states.
+51. Archived group copies offered downloads after access ended.
+52. An outside drag could consume the next keyboard activation.
+53. Outside dismissal of save bar preferences lost focus.
+54. Arrow Up from the open Save options trigger selected the first action.
+55. The dock selector lacked arrow-key opening and attributed its open menu to the header.
+56. Restoring a read-only save bar sent focus to a disabled control.
+57. The desktop-only save bar shortcut appeared on wide touch devices.
+58. Canceling Drop pin could try to restore focus to a removed button.
+59. A global update could interrupt a route or category editor and lose unfinished changes.
+60. Tooltips could retain stale text or remain visible for inert controls.
+61. Forced-colors mode hid the keyboard outline on custom selectors.
+
+## Maps and editing
+
+62. Search pins lacked keyboard activation.
+63. Resizing the picker shifted the crosshair location.
+64. Adjusting a search result announced ordinary browsing instructions.
+65. An obsolete distance sort could update a new map search.
+66. Following advertised actions on noninteractive pins.
+67. Follow zoom labels stayed in the previous language.
+68. Browser shortcuts and disabled zoom buttons could pause automatic centering.
+69. Rerendering the library reset a panned route view.
+70. The start-only preview fit overrode the full supplied route path.
+71. Keyboard selection from a cluster lost focus on the preview.
+72. The map announced routes as places.
+73. Route starts could disappear near the Mercator latitude limits or after panning across repeated world copies.
+74. An isolated middle fix disappeared between two gaps.
+75. A malformed matching draft could be overwritten on opening the editor.
+76. A missing category showed Other but selected a different option.
+77. The GPS reminder disappeared on a canceled retry and appeared for new pins.
+78. A failed draft flush hid the update retry action.
+79. Route deletion confirmation described deleting a place.
+80. An externally deleted record left a nonworking Delete action.
+81. Recovering a deleted route draft lost its route type.
+82. Deletion and conflict errors misreported a busy sync as storage failure.
+83. Removing a photo retained a failed replacement error.
+84. Missing photo location suggested unavailable manual entry.
+85. Photo storage failures looked like unreadable images.
+86. A late one-shot GPS failure ignored the acquisition deadline.
+87. Whitespace in one category translation hid the other fallback.
+88. Reverting a preset rename could remove its built-in identity.
+89. Category deletion omitted affected routes from the confirmation.
+
+## Accounts and groups
+
+90. Pasting a formatted six-digit code could truncate the last digit.
+91. Sending or rejecting a code left keyboard focus outside the code field.
+92. Screen readers missed the email and code instructions.
+93. A connection retry still asked for an already verified code.
+94. Requesting codes too quickly produced a connectivity error.
+95. The email form accepted a reserved address that the server always rejects.
+96. Linking an email used a sign-in label for confirmation.
+97. The display name limit truncated decomposed Unicode before normalization.
+98. Editing then restoring a saved profile name could disable a needed refresh retry.
+99. A failed follow-up read made a successful group join request look unsuccessful.
+100.  Approving or declining a request erased an unrelated invitation code being entered.
+
 # 0.6.3 — Update dialog, 21 December 2026
 
 On 0.6.2 the first-load tab could keep a stale prompt after the replacement worker activated, both locally and from a second tab. The browser regression uses two real clients and a replacement under the same scope. The delayed activation case holds the real update message for 30 seconds of browser time. Additional cases cover a slow first installation, a stalled worker and an offer disappearing before acceptance. The editor tests exercise draft restoration after a real replacement.

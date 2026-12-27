@@ -128,7 +128,7 @@ export function useBackups(
 
         return;
       }
-      const text = await file.text();
+      const text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
       if (!isCurrent()) {
         return;
       }

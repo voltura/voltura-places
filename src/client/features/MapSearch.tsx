@@ -98,6 +98,8 @@ export function MapSearch({
   };
 
   const submit = async (value: string) => {
+    locate.current?.abort();
+    setLocationStatus(null);
     search.current?.abort();
     const controller = new AbortController();
     search.current = controller;

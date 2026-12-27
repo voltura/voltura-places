@@ -22,10 +22,17 @@ export function TooltipLayer() {
       if (
         !target?.isConnected ||
         !target.getClientRects().length ||
-        target.closest("dialog:not([open])") ||
+        target.closest("dialog:not([open]),[inert]") ||
         !tip?.isConnected
       ) {
         close();
+      } else if (
+        tip.textContent !== (target.dataset.tooltip ?? target.getAttribute("aria-label"))
+      ) {
+        const trigger = target;
+        close();
+        target = trigger;
+        display(trigger);
       }
     });
 
@@ -38,7 +45,13 @@ export function TooltipLayer() {
       target = null;
     };
 
-    const display = (trigger: HTMLElement, text: string) => {
+    const display = (trigger: HTMLElement) => {
+      const text = trigger.dataset.tooltip ?? trigger.getAttribute("aria-label");
+      if (!text || trigger.closest("[inert]")) {
+        close();
+
+        return;
+      }
       const anchor = trigger.getBoundingClientRect();
       if (
         !trigger.isConnected ||
@@ -80,7 +93,7 @@ export function TooltipLayer() {
         childList: true,
         subtree: true,
         attributes: true,
-        attributeFilter: ["open", "inert"],
+        attributeFilter: ["open", "inert", "data-tooltip", "aria-label"],
       });
     };
 
@@ -118,9 +131,9 @@ export function TooltipLayer() {
       close();
       target = trigger;
       if (focus) {
-        display(trigger, text);
+        display(trigger);
       } else {
-        pending = setTimeout(() => display(trigger, text), 350);
+        pending = setTimeout(() => display(trigger), 350);
       }
     };
 

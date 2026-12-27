@@ -1,3 +1,4 @@
+import { workspaceIdentity } from "../../shared/families";
 import { ViewSwitch } from "./ViewSwitch";
 import { FilterButton, type FilterProps } from "./LibraryFilters";
 import { LibraryRows, MapSelection } from "./LibraryRows";
@@ -184,6 +185,7 @@ export function LibraryView({
       clearSelection();
       setHighlight({ key: signature, id, keyboard });
     } else {
+      setHighlight(null);
       setSelected(id);
     }
   };
@@ -301,7 +303,7 @@ export function LibraryView({
       <section className="library-pane">
         {(compactHeader || narrowMap) && places.length > 0 && (
           <h1 className="sr-only">
-            {title ?? t("library")} {filtered.length} / {places.length}
+            {title ?? t("library")} {rendered.length} / {places.length}
           </h1>
         )}
         {((places.length > 0 && !compactHeader && !narrowMap) || headerActions) && (
@@ -358,6 +360,7 @@ export function LibraryView({
             {narrowMap && add}
             {places.length > 0 && (
               <FilterButton
+                clearFilters={clearFilters}
                 key={workspace}
                 {...{
                   t,
@@ -527,7 +530,9 @@ export function LibraryView({
                 )}
               </h2>
               {view === "gallery" && !!filtered.length && (
-                <p className="muted small">{t("noPhotoHint")}</p>
+                <p className="muted small">
+                  {t(extra.photo === "without" ? "excludedPhotos" : "noPhotoHint")}
+                </p>
               )}
               {!tagged && mapSearchQuery && (
                 <button className="button outline" onClick={clearFilters}>
@@ -541,7 +546,7 @@ export function LibraryView({
           <h1 className="empty-map-title">{t(sharedItems ? "emptyPrivateTitle" : "emptyTitle")}</h1>
         )}
         {!split && map}
-        {!places.length && view !== "gallery" && view !== "map" && (
+        {!places.length && view !== "map" && (
           <div className="empty-state">
             <h1>{t(sharedItems ? "emptyPrivateTitle" : "emptyTitle")}</h1>
             <p>{t(sharedItems ? "emptyPrivateGroups" : "emptyBody")}</p>
@@ -581,7 +586,9 @@ export function LibraryView({
                 {(r.kind === "visit" || r.deleted || r.conflict?.deleted) && (
                   <strong>
                     {r.kind === "visit"
-                      ? (conflictPlaceNames?.get(r.value.placeId) ?? t("myVisitStatus"))
+                      ? ((r.value.libraryId === workspaceIdentity(workspace ?? "guest").family
+                          ? conflictPlaceNames?.get(r.value.placeId)
+                          : undefined) ?? t("myVisitStatus"))
                       : r.value.name}
                   </strong>
                 )}

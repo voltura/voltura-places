@@ -175,6 +175,8 @@ export default function PlacesMap({
   const [allVisible, setAllVisible] = useState(true);
   const start = useMemo(() => longitudeArcStart(places.map((p) => p.value.longitude)), [places]);
   const bounds = useMemo(() => placeBounds(places, start, preview), [places, start, preview]);
+  const routeCount = useMemo(() => places.filter((p) => p.kind === "route").length, [places]);
+  const placeCount = places.length - routeCount;
   const choiceIds = useMemo(() => new Set(choices), [choices]);
   const choiceRecords = useMemo(
     () => (choiceIds.size ? places.filter((place) => choiceIds.has(place.id)) : []),
@@ -362,6 +364,13 @@ export default function PlacesMap({
     }
   }, [mapBackground]);
 
+  // Fit the overview first. A supplied route can fit its full path synchronously.
+  useEffect(() => {
+    setChoices([]);
+    if (!preview && !recording) {
+      fit();
+    }
+  }, [fitKey, preview, recording]);
   useEffect(() => {
     if (!mapRef.current) {
       return;
@@ -373,23 +382,12 @@ export default function PlacesMap({
       places,
       selected ?? focusId,
       categoryColor,
-      preview || recording ? null : onSelect,
+      preview || recording ? null : (id, keyboard) => live().onSelect(id, keyboard),
       { start: t("routeStartMarker"), end: t(recording ? "routeLatestMarker" : "routeEndMarker") },
       recording,
       geometry,
     );
-  }, [
-    workspace,
-    places,
-    selected,
-    focusId,
-    categoryColor,
-    onSelect,
-    geometry,
-    recording,
-    preview,
-    t,
-  ]);
+  }, [workspace, places, selected, focusId, categoryColor, geometry, recording, preview, t]);
   useEffect(() => {
     if (!preview) {
       return;
@@ -409,12 +407,14 @@ export default function PlacesMap({
         }).addTo(circles);
       }
     }
-    fit();
+    if (!geometry) {
+      fit();
+    }
 
     return () => {
       circles.remove();
     };
-  }, [places, start, preview]);
+  }, [places, start, preview, geometry]);
 
   useEffect(() => {
     const group = groupRef.current!;
@@ -506,12 +506,6 @@ export default function PlacesMap({
   }, [places, categoryColor, start]);
 
   useEffect(() => {
-    setChoices([]);
-    if (!preview) {
-      fit();
-    }
-  }, [fitKey, preview]);
-  useEffect(() => {
     for (const id of new Set([previousSelected.current, selected])) {
       const element = id ? markersRef.current.get(id)?.getElement() : undefined;
       element?.classList.toggle("is-selected", id === selected);
@@ -539,7 +533,9 @@ export default function PlacesMap({
   const focusPlace = useEffectEvent(() => {
     const place = places.find((place) => place.id === focusId);
     if (place) {
-      mapRef.current?.setView(point(place, start), 15, { animate: false });
+      if (place.kind !== "route" || !geometry?.[place.value.geometryId]) {
+        mapRef.current?.setView(point(place, start), 15, { animate: false });
+      }
       if (!container.current?.closest(".split-view")) {
         container.current?.scrollIntoView({ block: "center", behavior: "instant" });
       }
@@ -564,7 +560,11 @@ export default function PlacesMap({
       >
         <div className="map-toolbar sr-only" aria-live="polite">
           <p>
-            {places.length} {t(places.length === 1 ? "mapPlace" : "mapPlaces")}
+            {placeCount} {t(placeCount === 1 ? "mapPlace" : "mapPlaces")}{" "}
+            {routeCount > 0 &&
+              (routeCount === 1
+                ? t("routeCountOne")
+                : t("routeCountMany").replace("{count}", String(routeCount)))}
           </p>
         </div>
         {(offline || tileFailed) && (
@@ -647,9 +647,9 @@ export default function PlacesMap({
               <button
                 key={place.id}
                 className="button outline"
-                onClick={() => {
+                onClick={(event) => {
                   setChoices([]);
-                  onSelect(place.id);
+                  onSelect(place.id, event.detail === 0);
                 }}
               >
                 {place.value.name}

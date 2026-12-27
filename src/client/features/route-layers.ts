@@ -90,14 +90,10 @@ export function routeLayers(
       (r) =>
         r.kind === "route" &&
         (r.id === selected ||
-          (r.value.bounds.north >= view.getSouth() &&
-            r.value.bounds.south <= view.getNorth() &&
-            (r.value.bounds.east - r.value.bounds.west > 180 ||
-              [-360, 0, 360].some(
-                (offset) =>
-                  r.value.bounds.east + offset >= view.getWest() &&
-                  r.value.bounds.west + offset <= view.getEast(),
-              )))),
+          view.contains([
+            Math.max(-85.05112878, Math.min(85.05112878, r.value.latitude)),
+            wrapLongitude(r.value.longitude, map.getCenter().lng - 180),
+          ])),
     );
     let index = 0;
 
@@ -138,6 +134,15 @@ export function routeLayers(
               ];
               bounds.extend(point);
               points.push(point);
+            }
+            if (points.length === 1 && segment[0] !== all[0] && segment[0] !== all.at(-1)) {
+              L.circleMarker(points[0], {
+                radius: 3,
+                weight: 2,
+                fillOpacity: 1,
+                interactive: false,
+                className: `route-line ${categoryColor(route.value.categoryId)}`,
+              }).addTo(layer);
             }
             if (points.length > 1) {
               if (emphasize || !recording) {

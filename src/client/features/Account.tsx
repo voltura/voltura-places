@@ -61,7 +61,7 @@ function ProfileName({
     pending.current = true;
     setSaving(true);
     setBusy(true);
-    let persisted = needsRefresh;
+    let persisted = needsRefresh && !changed;
     try {
       if (!persisted) {
         const result = await api<{ account?: { id?: unknown; displayName?: unknown } }>(
@@ -121,8 +121,7 @@ function ProfileName({
             aria-invalid={!parsed.success}
             aria-describedby={parsed.success ? hint : hint + " " + error}
             onChange={(event) => {
-              setDraft(Array.from(event.target.value).slice(0, 60).join(""));
-              setNeedsRefresh(false);
+              setDraft(Array.from(event.target.value.normalize("NFC")).slice(0, 60).join(""));
             }}
           />
           {value && (
@@ -133,7 +132,6 @@ function ProfileName({
               disabled={busy}
               onClick={() => {
                 setDraft("");
-                setNeedsRefresh(false);
                 input.current?.focus();
               }}
             >
@@ -156,12 +154,12 @@ function ProfileName({
           className="button primary"
           disabled={busy || (!changed && !needsRefresh) || !parsed.success}
         >
-          {needsRefresh ? (
+          {needsRefresh && !changed ? (
             <RotateCw size={20} aria-hidden="true" />
           ) : (
             <Check size={20} aria-hidden="true" />
           )}
-          {t(saving ? "profileSaving" : needsRefresh ? "retry" : "profileSave")}
+          {t(saving ? "profileSaving" : needsRefresh && !changed ? "retry" : "profileSave")}
         </button>
       </div>
       {feedback && (
@@ -173,7 +171,10 @@ function ProfileName({
   );
 }
 
-const validEmail = z.email().max(254);
+const validEmail = z
+  .email()
+  .max(254)
+  .refine((value) => !value.toLowerCase().endsWith("@identity.voltura.invalid"));
 
 export function AccountPanel({
   state,
@@ -208,6 +209,14 @@ export function AccountPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState<{ key: Message } | null>(null);
+  const focusCode = useRef(false);
+  useEffect(() => {
+    if (!busy && phase === "code" && focusCode.current) {
+      focusCode.current = false;
+      codeField.current?.focus();
+      codeField.current?.select();
+    }
+  }, [phase, busy]);
   const [manualSyncBusy, setManualSyncBusy] = useState(false);
   const [manualSyncFailed, setManualSyncFailed] = useState(false);
   const syncDetail =
@@ -297,10 +306,20 @@ export function AccountPanel({
     execute(async () => {
       await startLink("email");
       setLinking(!!state.account);
-      await api("/api/auth/email-otp/send-verification-otp", {
-        email: email.trim(),
-        type: "sign-in",
-      });
+      try {
+        await api("/api/auth/email-otp/send-verification-otp", {
+          email: email.trim(),
+          type: "sign-in",
+        });
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 429) {
+          setError(t("codeTooSoon"));
+
+          return;
+        }
+        throw error;
+      }
+      focusCode.current = true;
       setPhase("code");
     });
 
@@ -311,6 +330,7 @@ export function AccountPanel({
           await api("/api/auth/sign-in/email-otp", { email: email.trim(), otp });
         } catch (error) {
           if (error instanceof ApiError && [400, 401, 403].includes(error.status)) {
+            focusCode.current = true;
             setError(t("invalidSignInCode"));
 
             return;
@@ -414,6 +434,7 @@ export function AccountPanel({
                 autoComplete="email"
                 aria-invalid={invalid === "email" || undefined}
                 aria-describedby={invalid === "email" ? hintId : undefined}
+                aria-description={!invalid && !sent ? t("emailFieldHint") : undefined}
                 data-tooltip={invalid === "email" || sent ? "" : t("emailFieldHint")}
                 maxLength={254}
                 required
@@ -432,7 +453,7 @@ export function AccountPanel({
             )}
             {sent && (
               <>
-                <p className="notice">{t("codeSent")}</p>
+                {phase === "code" && <p className="notice">{t("codeSent")}</p>}
                 <label>
                   {t("code")}
                   <input
@@ -440,14 +461,25 @@ export function AccountPanel({
                     disabled={busy || phase !== "code"}
                     aria-invalid={invalid === "code" || undefined}
                     aria-describedby={invalid === "code" ? hintId : undefined}
+                    aria-description={!invalid && phase === "code" ? t("codeFieldHint") : undefined}
                     data-tooltip={invalid === "code" || phase !== "code" ? "" : t("codeFieldHint")}
                     value={otp}
                     inputMode="numeric"
                     autoComplete="one-time-code"
                     pattern="[0-9]{6}"
                     maxLength={6}
+                    onPaste={(event) => {
+                      const digits = event.clipboardData.getData("text").replace(/\D/g, "");
+                      if (digits.length === 6) {
+                        event.preventDefault();
+                        setOtp(digits);
+                        setInvalid(null);
+                        setError("");
+                      }
+                    }}
                     onChange={(e) => {
                       setInvalid(null);
+                      setError("");
                       setOtp(e.target.value.replace(/\D/g, ""));
                     }}
                     required
@@ -464,10 +496,18 @@ export function AccountPanel({
               className="button primary"
               disabled={busy}
               type="submit"
-              data-tooltip={sent ? t("codeFieldHint") : t("emailFieldHint")}
+              data-tooltip={phase === "code" ? t("codeFieldHint") : sent ? "" : t("emailFieldHint")}
             >
               <Mail size={18} />
-              {t(sent ? "verify" : state.account ? "linkEmail" : "sendCode")}
+              {t(
+                sent
+                  ? linking
+                    ? "linkEmail"
+                    : "verify"
+                  : state.account
+                    ? "linkEmail"
+                    : "sendCode",
+              )}
             </button>
             {sent && (
               <button
@@ -525,7 +565,9 @@ export function AccountPanel({
             <Cloud className="account-cloud" aria-hidden="true" />
             <div>
               <strong>{state.account.displayName || accountName}</strong>
-              <span>{t("signedIn")}</span>
+              {(state.account.displayName || accountName !== t("signedIn")) && (
+                <span>{t("signedIn")}</span>
+              )}
             </div>
           </div>
           <ProfileName
