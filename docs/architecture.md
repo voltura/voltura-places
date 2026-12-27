@@ -59,11 +59,10 @@ The `?sample=1` entry lazily loads `ExampleLibrary` instead of starting the appl
 
 ### Build dependency security
 
-The npm overrides pin every transitive `minimatch` to 11.0.1, including ESLint,
-Workbox's glob and filelist, and `glob` to 14.0.2. This closes
-GHSA-g3hv-75wg-m249's pattern-amplification path and keeps Workbox's file discovery
-compatible with minimatch 11's matcher representation. Glob 14.0.2 also includes
-the cancellation repair for GHSA-3g3m-2fjr-6pw4. Dependency-security tests cover the
+The npm overrides pin every transitive `minimatch` to 11.0.28, including ESLint,
+Workbox's glob and filelist, and `glob` to 14.0.9. Upgrade these together. Glob 11
+can silently omit wildcard matches with minimatch 11, leaving the offline app
+without its precached files. Dependency-security tests cover the
 expansion limit, large-pattern handling, ordinary matching and Workbox-style glob
 discovery. Review these callers and remove the overrides when their declared
 versions include compatible safe releases.

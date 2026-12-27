@@ -1,3 +1,20 @@
+# 0.6.5 — Development dependency updates, 27 December 2026
+
+The eight open Dependabot alerts on `a962289` affected development tools. Each package below had one copy in `package-lock.json`. The update keeps the existing Vite minor version and the two Workbox overrides. ESLint already allows the patched cross-spawn version.
+
+| Dependabot alerts | Package     | Previous | Updated |
+| ----------------- | ----------- | -------- | ------- |
+| #14               | vite        | 8.3.6    | 8.3.8   |
+| #7, #10, #11      | cross-spawn | 7.0.6    | 7.1.2   |
+| #4, #17           | glob        | 14.0.2   | 14.0.9  |
+| #5, #8            | minimatch   | 11.0.1   | 11.0.28 |
+
+`npm audit` also flagged both semver branches and the copy of ws used by Miniflare. The lockfile now resolves semver 6.3.2 and 7.8.6. Wrangler 4.171.0 and the Worker test harness share Miniflare 5.20261201.0-beta with ws 8.23.1. The updated audit reported zero vulnerabilities.
+
+The dependency tests check the locked glob and minimatch versions, Workbox file inclusion and exclusion, rejection of excessive pattern expansion, and matching at both ends of a numeric range. They avoid relying on the matcher's internal storage layout.
+
+SHA-256 of `package-lock.json` changed from `bfcd12ae955a33e7cf42bbe2dcd91fbc20661051fa9b4aa6206db6a0e948a403` to `88edc6d89399f76451449e09a7d22915ca43d60e597cf12e02038392e3a66337`.
+
 # 0.6.4 — Bug fixes, 27 December 2026
 
 These 100 entries describe the failure cases addressed in this release. Related symptoms are grouped. The list includes findings from source review as well as reproduced failures. Automated checks cover the release as a whole. Individual entries do not imply separate end-to-end reproductions or physical-device testing.

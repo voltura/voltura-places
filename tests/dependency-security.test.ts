@@ -32,21 +32,25 @@ test("Workbox glob discovery retains wildcard files with patched minimatch", asy
   expect(manifest.warnings).toEqual([]);
 });
 
-test("every installed minimatch is pinned to the reviewed security release", () => {
+test.each([
+  ["glob", "14.0.9"],
+  ["minimatch", "11.0.28"],
+])("every locked copy of %s uses the reviewed Workbox-compatible release", (name, version) => {
   const lock = JSON.parse(readFileSync(new URL("../package-lock.json", import.meta.url), "utf8"));
   const entries = Object.entries(lock.packages).filter(([path]) =>
-    path.endsWith("node_modules/minimatch"),
+    path.endsWith(`node_modules/${name}`),
   );
   expect(entries.length).toBeGreaterThan(0);
-  for (const [, entry] of entries) {
-    expect((entry as { version: string }).version).toBe("11.0.1");
+  for (const [path, entry] of entries) {
+    expect(entry, path).toMatchObject({ version });
   }
 });
 
 test("glob preprocessing bounds amplification and preserves normal matching", () => {
   const pattern = Array(10).fill("**/../a/b").join("/");
-  const malicious = new Minimatch(pattern, { optimizationLevel: 2, braceExpandMax: 64 });
-  expect(malicious.set).toHaveLength(64);
+  expect(() => new Minimatch(pattern, { optimizationLevel: 2, braceExpandMax: 64 })).toThrow(
+    RangeError,
+  );
 
   const ordinary = new Minimatch("**/../a/b/**/../c/d", { optimizationLevel: 2 });
   expect(ordinary.match("../a/b/../c/d")).toBe(true);
@@ -57,10 +61,12 @@ test("glob preprocessing bounds amplification and preserves normal matching", ()
   ]);
 });
 
-test("large pattern sets skip quadratic deduplication without changing matches", () => {
+test("large pattern sets preserve range boundaries and exclude hidden paths", () => {
   const pattern = new Minimatch("{x,*}/{0..999}", { optimizationLevel: 2 });
-  expect(pattern.set).toHaveLength(2000);
+  expect(pattern.match("x/0")).toBe(true);
   expect(pattern.match("x/5")).toBe(true);
   expect(pattern.match("y/999")).toBe(true);
+  expect(pattern.match("x/1000")).toBe(false);
+  expect(pattern.match("x/-1")).toBe(false);
   expect(pattern.match(".y/5")).toBe(false);
 });

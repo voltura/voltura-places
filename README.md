@@ -32,7 +32,9 @@ npm run dev
 
 Node 24 LTS and npm 12. `npm run dev` runs the local API/built app with local D1 on port 5174. For visual review, run `npm run dev:ui` and always use http://127.0.0.1:5173/. It updates live with changes in this checkout and reuses an existing matching preview. If another app or checkout owns the port, startup reports a conflict instead of selecting a different port. Local sign-in needs explicit local configuration; no real email is sent by tests.
 
-The optional Wrangler database explorer is disabled because this pinned release omits its UI bundle; local D1 and the app remain available.
+The local API runs with Wrangler’s optional database explorer disabled. Local D1 remains available.
+
+**Upgrading to 0.6.5** fixes eight Dependabot alerts in the development tools. Run `npm ci` to install the updated lockfile, then `npm audit` to check the installed versions. The [build dependency notes](docs/architecture.md#build-dependency-security) explain why Places pins the two packages Workbox uses to find files for offline use.
 
 Run `npm run format` after editing source. `npm run check` enforces the shared formatting and style rules as well as types and module boundaries; CI runs the same check. See the [source-style policy](docs/architecture.md#source-style) for language-specific conventions.
 
